@@ -1,0 +1,356 @@
+/* =========================================================
+   Gun's Taekwondo — kerangka aplikasi
+   Login/daftar/pemulihan, menu per peran, routing, dan alat topbar.
+   ========================================================= */
+"use strict";
+
+const MENUS = {
+  Admin: [
+    ["dashboard", "Dashboard", "▦"],
+    ["athletes", "Atlet Center", "◎"],
+    ["report", "Raport Atlet", "★"],
+    ["membership", "Membership", "☰"],
+    ["dojang", "Dojang", "⌂"],
+    ["schedule", "Training Scheduling", "◷"],
+    ["tournament", "Tournament Management", "♛"],
+    ["finance", "Keuangan", "Rp"],
+    ["profile", "Profile", "☺"],
+  ],
+  Pelatih: [
+    ["dashboard", "Dashboard", "▦"],
+    ["athletes", "Atlet Binaan", "◎"],
+    ["report", "Raport Atlet", "★"],
+    ["schedule", "Jadwal Latihan", "◷"],
+    ["attendance", "Kehadiran", "✓"],
+    ["finance", "Keuangan Atlet", "Rp"],
+    ["tournament", "Turnamen", "♛"],
+    ["profile", "Profile", "☺"],
+  ],
+  Atlet: [
+    ["dashboard", "Dashboard", "▦"],
+    ["report", "Raport Saya", "★"],
+    ["schedule", "Jadwal Latihan", "◷"],
+    ["tournament", "Turnamen", "♛"],
+    ["finance", "Keuangan Saya", "Rp"],
+    ["profile", "Profile", "☺"],
+  ],
+};
+
+const App = {
+  page: null,
+
+  async init() {
+    this.bindAuth();
+    this.bindShell();
+    Store.onChange(() => this.render());
+
+    const hasSession = await Store.detect();
+    if (Store.demo) {
+      $("#modeHelp").innerHTML = "Server <b>api.php</b> tidak terdeteksi, aplikasi berjalan dalam <b>mode demo</b>: data hanya tersimpan di browser ini.";
+    }
+
+    try {
+      if (!hasSession) throw new Error("no session");
+      await Store.call("state", null, { loading: false, quiet: true });
+      this.openApp();
+    } catch {
+      this.showAuth("login");
+    }
+    setTimeout(() => $("#gtSplash").classList.add("done"), 350);
+
+    // Sinkronisasi latar belakang setiap 60 detik (hanya bila tab aktif & tidak ada modal terbuka).
+    setInterval(() => {
+      if (Store.me && !document.hidden && !$("#modalRoot").children.length && !Store.demo) {
+        Store.refresh(true).then(() => this.setConnection(true)).catch(() => this.setConnection(false));
+      }
+    }, 60000);
+    window.addEventListener("online", () => this.setConnection(true));
+    window.addEventListener("offline", () => this.setConnection(false));
+  },
+
+  /* ---------------------------------------------------------- auth */
+
+  showAuth(name) {
+    ["loginScreen", "registerScreen", "recoveryScreen"].forEach(id => $("#" + id).classList.add("hidden"));
+    $("#app").classList.add("hidden");
+    $$(".auth-error").forEach(e => e.classList.add("hidden"));
+    if (name === "login") $("#loginScreen").classList.remove("hidden");
+    if (name === "register") $("#registerScreen").classList.remove("hidden");
+    if (name.startsWith("recovery")) {
+      $("#recoveryScreen").classList.remove("hidden");
+      this.switchRecovery(name === "recovery-email" ? "email" : "password");
+    }
+    const first = $(`#${name.startsWith("recovery") ? "recovery" : name}Screen input`);
+    if (first) setTimeout(() => first.focus(), 50);
+  },
+
+  switchRecovery(tab) {
+    $$("[data-recovery]").forEach(b => b.classList.toggle("active", b.dataset.recovery === tab));
+    $("#recoveryPasswordPanel").classList.toggle("hidden", tab !== "password");
+    $("#recoveryEmailPanel").classList.toggle("hidden", tab !== "email");
+    $$(".recovery-result").forEach(r => r.classList.add("hidden"));
+  },
+
+  authError(id, message) {
+    const el = $("#" + id);
+    el.textContent = message;
+    el.classList.remove("hidden");
+  },
+
+  bindAuth() {
+    document.addEventListener("click", e => {
+      const a = e.target.closest("[data-auth]");
+      if (a) { e.preventDefault(); this.showAuth(a.dataset.auth); }
+      const r = e.target.closest("[data-recovery]");
+      if (r) this.switchRecovery(r.dataset.recovery);
+    });
+
+    $("#loginForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const f = e.target;
+      if (!f.checkValidity()) return f.reportValidity();
+      const d = UI.formData(f);
+      $("#loginError").classList.add("hidden");
+      try {
+        await Store.call("login", { email: d.email, password: f.password.value }, { quiet: true });
+        f.reset();
+        this.openApp();
+        UI.toast(`Selamat datang, ${Store.me.name}!`, "success", "Login berhasil");
+      } catch (err) {
+        this.authError("loginError", err.message);
+      }
+    });
+
+    $("#registerForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const f = e.target;
+      if (!f.checkValidity()) return f.reportValidity();
+      const d = UI.formData(f);
+      d.password = f.password.value;
+      try {
+        const res = await Store.call("register", d, { quiet: true });
+        f.reset();
+        this.showAuth("login");
+        $("#loginEmail").value = d.email;
+        UI.toast(res.message || "Pendaftaran berhasil. Silakan login.", "success", "Akun dibuat");
+      } catch (err) {
+        this.authError("registerError", err.message);
+      }
+    });
+
+    const result = (form, message, ok) => {
+      const box = $(".recovery-result", form);
+      box.className = "recovery-result " + (ok ? "ok" : "err");
+      box.textContent = message;
+    };
+
+    $("#recoveryPasswordForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const f = e.target;
+      if (!f.checkValidity()) return f.reportValidity();
+      if (f.password.value !== f.confirm.value) return result(f, "Konfirmasi password tidak sama.", false);
+      try {
+        const res = await Store.call("reset_password", { email: f.email.value.trim(), phone: f.phone.value, password: f.password.value }, { quiet: true });
+        result(f, res.message, true);
+        const email = f.email.value.trim();
+        f.reset();
+        setTimeout(() => { this.showAuth("login"); $("#loginEmail").value = email; }, 1400);
+      } catch (err) {
+        result(f, err.message, false);
+      }
+    });
+
+    $("#recoveryEmailForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const f = e.target;
+      if (!f.checkValidity()) return f.reportValidity();
+      try {
+        const res = await Store.call("find_account", UI.formData(f), { quiet: true });
+        result(f, `Akun ditemukan: ${res.user.email}. Demi keamanan, email ditampilkan sebagian.`, true);
+      } catch (err) {
+        result(f, err.message, false);
+      }
+    });
+  },
+
+  async logout() {
+    if (!(await UI.confirm("Keluar dari aplikasi?", { title: "Logout", ok: "Logout" }))) return;
+    try { await Store.backend.call("logout", {}); } catch { /* tetap keluar */ }
+    this.clearSession();
+    this.showAuth("login");
+    UI.toast("Anda telah keluar.", "info", "Logout");
+  },
+
+  clearSession() {
+    Store.me = null;
+    Store.state = EMPTY_STATE();
+    this.page = null;
+    $("#content").innerHTML = "";
+    $("#modalRoot").innerHTML = "";
+  },
+
+  sessionExpired() {
+    this.clearSession();
+    this.showAuth("login");
+    this.authError("loginError", "Sesi berakhir. Silakan login kembali.");
+  },
+
+  /* --------------------------------------------------------- shell */
+
+  openApp() {
+    ["loginScreen", "registerScreen", "recoveryScreen"].forEach(id => $("#" + id).classList.add("hidden"));
+    $("#app").classList.remove("hidden");
+    $("#demoBanner").classList.toggle("hidden", !Store.demo);
+    this.buildMenu();
+    const fromHash = location.hash.replace(/^#\/?/, "");
+    this.go(this.allowed(fromHash) ? fromHash : "dashboard", { replace: true });
+  },
+
+  menu() { return MENUS[Store.me?.role] || []; },
+  allowed(page) { return this.menu().some(m => m[0] === page) && Pages[page]; },
+
+  buildMenu() {
+    const me = Store.me;
+    $("#sideUserName").textContent = me.name;
+    $("#sideUserRole").textContent = me.role;
+    $("#sideUserAvatar").textContent = initials(me.name);
+    $("#topRole").textContent = me.role;
+    $("#menu").innerHTML = this.menu().map(([id, label, icon]) =>
+      `<button type="button" class="menu-item" data-page="${id}"><span class="menu-icon">${icon}</span>${esc(label)}</button>`
+    ).join("") + `<button type="button" class="menu-item logout" data-logout><span class="menu-icon">⏻</span>Logout</button>`;
+  },
+
+  go(page, { replace = false } = {}) {
+    if (!this.allowed(page)) return;
+    this.page = page;
+    const hash = "#/" + page;
+    if (location.hash !== hash) history[replace ? "replaceState" : "pushState"](null, "", hash);
+    $$("#menu [data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === page));
+    $("#globalSearch").value = "";
+    this.closeSidebar();
+    this.render(true);
+    window.scrollTo({ top: 0 });
+  },
+
+  render(animate = false) {
+    if (!Store.me || !this.page) return;
+    const page = Pages[this.page];
+    const label = (this.menu().find(m => m[0] === this.page) || [])[1];
+    $("#pageTitle").textContent = label || "Dashboard";
+    document.title = `${label || "Dashboard"} — ${APP.name}`;
+    const root = $("#content");
+    // Pertahankan fokus & posisi kursor pada input filter saat render ulang.
+    const active = document.activeElement;
+    const focusId = active && root.contains(active) ? active.id : null;
+    const caret = focusId && "selectionStart" in active ? active.selectionStart : null;
+    root.innerHTML = `<section class="page${animate ? " page-enter" : ""}" data-page="${this.page}"></section>`;
+    page.render(root.firstElementChild);
+    if (focusId) {
+      const el = document.getElementById(focusId);
+      if (el) { el.focus(); try { if (caret !== null) el.setSelectionRange(caret, caret); } catch { /* bukan input teks */ } }
+    }
+    const q = $("#globalSearch").value;
+    if (q) this.filterPage(q);
+    this.renderNotifications();
+  },
+
+  bindShell() {
+    document.addEventListener("click", e => {
+      const item = e.target.closest("#menu [data-page]");
+      if (item) this.go(item.dataset.page);
+      if (e.target.closest("[data-logout]")) this.logout();
+      const go = e.target.closest("[data-go]");
+      if (go) this.go(go.dataset.go);
+      if (!e.target.closest(".notif-wrap")) $("#notificationPanel").classList.add("hidden");
+    });
+    document.addEventListener("keydown", e => {
+      const go = e.target.closest && e.target.closest("[data-go]");
+      if (go && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.go(go.dataset.go); }
+      const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+      if (e.key === "/" && !typing && Store.me) { e.preventDefault(); $("#globalSearch").focus(); }
+    });
+    window.addEventListener("popstate", () => {
+      const p = location.hash.replace(/^#\/?/, "");
+      if (Store.me && this.allowed(p)) this.go(p, { replace: true });
+    });
+
+    $("#menuToggle").onclick = () => this.toggleSidebar();
+    $("#sidebarBackdrop").onclick = () => this.closeSidebar();
+    $("#globalSearch").addEventListener("input", debounce(e => this.filterPage(e.target.value), 120));
+    $("#refreshBtn").onclick = async () => {
+      try { await Store.refresh(); UI.toast("Data berhasil disinkronkan.", "success", "Sinkronisasi"); this.setConnection(true); } catch { this.setConnection(false); }
+    };
+    $("#notificationBtn").onclick = () => $("#notificationPanel").classList.toggle("hidden");
+    $("#printBtn").onclick = () => window.print();
+    $("#exportBtn").onclick = () => this.exportTable();
+    $("#demoReset").onclick = async () => {
+      if (!(await UI.confirm("Semua data demo di browser ini akan dihapus dan diganti data awal.", { title: "Reset data demo", ok: "Reset" }))) return;
+      localStorage.removeItem(LocalBackend.key);
+      location.reload();
+    };
+
+    const back = $("#gtBackTop");
+    window.addEventListener("scroll", () => back.classList.toggle("show", window.scrollY > 400), { passive: true });
+    back.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+  },
+
+  toggleSidebar() { $("#sidebar").classList.toggle("open"); $("#sidebarBackdrop").classList.toggle("show"); },
+  closeSidebar() { $("#sidebar").classList.remove("open"); $("#sidebarBackdrop").classList.remove("show"); },
+
+  setConnection(online) {
+    const el = $("#gtConnectionStatus");
+    el.textContent = online ? "Koneksi aktif" : "Tidak terhubung ke server";
+    el.className = online ? "online show" : "offline show";
+    clearTimeout(this._ct);
+    this._ct = setTimeout(() => el.classList.remove("show"), online ? 1800 : 5000);
+  },
+
+  filterPage(query) {
+    const q = lc(query);
+    const root = $("#content");
+    $$("tbody tr", root).forEach(row => { row.style.display = !q || lc(row.textContent).includes(q) ? "" : "none"; });
+    $$(".list-item, .report-card", root).forEach(item => { item.style.display = !q || lc(item.textContent).includes(q) ? "" : "none"; });
+  },
+
+  exportTable() {
+    const table = $("#content table");
+    if (!table) return UI.toast("Tidak ada tabel yang dapat diekspor di halaman ini.", "warning", "Export");
+    const skip = $$("thead th", table).map((th, i) => (th.textContent.trim() === "Aksi" ? i : -1)).filter(i => i >= 0);
+    const rows = $$("tr", table).filter(tr => tr.style.display !== "none" && !tr.querySelector(".empty-state"))
+      .map(tr => [...tr.children].filter((c, i) => !skip.includes(i)).map(c => (c.tagName === "TH" ? c.textContent : c.innerText).trim()));
+    UI.downloadCSV(`guns-taekwondo-${this.page}-${today()}.csv`, rows);
+    UI.toast("Data tabel berhasil diekspor.", "success", "Export");
+  },
+
+  renderNotifications() {
+    const items = [];
+    const me = Store.me;
+    const s = Store.state;
+    if (me.role === "Admin") {
+      const waiting = s.fees.filter(f => f.status === "Menunggu Verifikasi").length;
+      if (waiting) items.push(["Verifikasi pembayaran", `Ada ${waiting} pembayaran menunggu verifikasi.`, "finance"]);
+      const pending = s.users.filter(u => u.status === "Pending").length;
+      if (pending) items.push(["Member baru", `${pending} akun menunggu aktivasi.`, "membership"]);
+    }
+    if (me.role === "Atlet") {
+      const unpaid = s.fees.filter(f => f.status === "Belum Lunas").length;
+      if (unpaid) items.push(["Tagihan belum lunas", `Ada ${unpaid} tagihan yang perlu dibayar.`, "finance"]);
+      if (me.status === "Pending") items.push(["Akun menunggu aktivasi", "Admin akan memverifikasi keanggotaan Anda.", "profile"]);
+    }
+    if (me.role === "Pelatih") {
+      const unpaid = s.fees.filter(f => f.status !== "Lunas").length;
+      if (unpaid) items.push(["Iuran atlet", `${unpaid} iuran atlet binaan belum lunas.`, "finance"]);
+    }
+    const next = Store.upcoming(Store.schedulesFor(me)).filter(x => x.date === today());
+    if (next.length) items.push(["Latihan hari ini", `${next.length} jadwal latihan hari ini.`, "schedule"]);
+
+    const count = $("#notificationCount");
+    count.textContent = items.length > 9 ? "9+" : items.length;
+    count.classList.toggle("hidden", !items.length);
+    $("#notificationPanel").innerHTML = items.length
+      ? items.map(([t, d, go]) => `<button type="button" class="notification-item" data-go="${go}"><strong>${esc(t)}</strong><small>${esc(d)}</small></button>`).join("")
+      : `<div class="notification-item"><strong>Tidak ada notifikasi</strong><small>Semua terlihat aman untuk saat ini.</small></div>`;
+  },
+};
+
+document.addEventListener("DOMContentLoaded", () => App.init());

@@ -1,0 +1,2 @@
+# Bukti pembayaran hanya bisa dibuka lewat api.php?action=proof (dengan cek hak akses).
+Require all denied
