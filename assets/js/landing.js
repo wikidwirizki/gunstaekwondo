@@ -1,0 +1,86 @@
+/* =========================================================
+   Halaman depan Gun's Taekwondo Academy
+   ========================================================= */
+"use strict";
+
+/* ---- GANTI bagian ini sesuai data academy ------------------------- */
+const LANDING = {
+  // Kode academy Gun's di aplikasi (menu Academy → kolom "Kode").
+  // Tombol Daftar/Masuk akan langsung memilih academy ini.
+  academySlug: "gunstaekwondo",
+  // Nomor WhatsApp admin, format internasional tanpa + dan spasi. Contoh: "6281234567890".
+  // Kosongkan ("") untuk menyembunyikan tombol WhatsApp.
+  whatsapp: "",
+  whatsappMessage: "Halo Gun's Taekwondo Academy, saya ingin bertanya tentang kelas taekwondo.",
+  // Username Instagram tanpa @. Kosongkan untuk menyembunyikan.
+  instagram: "",
+  // Alamat lengkap dojang (dipakai untuk teks & tautan Google Maps).
+  address: "Tangerang Selatan, Banten",
+};
+/* ------------------------------------------------------------------- */
+
+// Tautan lama ke aplikasi (?a=kode, ?daftar, #/halaman) diteruskan ke app.html.
+(function forwardAppLinks() {
+  const q = new URLSearchParams(location.search);
+  if (q.has("a") || q.has("daftar") || /^#\//.test(location.hash)) {
+    location.replace("app.html" + location.search + location.hash);
+  }
+})();
+
+document.addEventListener("DOMContentLoaded", () => {
+  const $$ = sel => [...document.querySelectorAll(sel)];
+  const slug = encodeURIComponent(LANDING.academySlug || "");
+
+  // Tombol masuk & daftar langsung memakai academy Gun's.
+  $$("[data-register]").forEach(a => { a.href = slug ? `app.html?a=${slug}&daftar` : "app.html?daftar"; });
+  $$("[data-login]").forEach(a => { a.href = slug ? `app.html?a=${slug}` : "app.html"; });
+
+  // WhatsApp, Instagram, alamat.
+  const wa = (LANDING.whatsapp || "").replace(/\D/g, "");
+  $$("[data-wa]").forEach(a => {
+    if (!wa) { a.remove(); return; }
+    a.href = `https://wa.me/${wa}?text=${encodeURIComponent(LANDING.whatsappMessage)}`;
+  });
+  $$("[data-wa-label]").forEach(el => { el.textContent = wa ? "+" + wa.replace(/^(\d{2})(\d{3})(\d{4})(\d+)$/, "$1 $2-$3-$4") : ""; });
+  const ig = (LANDING.instagram || "").replace(/^@/, "");
+  $$("[data-ig]").forEach(a => { if (!ig) a.remove(); else a.href = `https://instagram.com/${encodeURIComponent(ig)}`; });
+  $$("[data-ig-label]").forEach(el => { el.textContent = "@" + ig; });
+  $$("[data-address]").forEach(el => { el.textContent = LANDING.address; });
+  $$("[data-maps]").forEach(a => {
+    a.href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("Gun's Taekwondo Academy " + LANDING.address);
+  });
+
+  // Menu HP.
+  const nav = document.getElementById("nav");
+  const toggle = document.getElementById("navToggle");
+  toggle.addEventListener("click", () => {
+    const open = nav.classList.toggle("open");
+    toggle.setAttribute("aria-expanded", open);
+  });
+  $$("#navLinks a").forEach(a => a.addEventListener("click", () => { nav.classList.remove("open"); toggle.setAttribute("aria-expanded", "false"); }));
+
+  // Bayangan navbar saat digulir.
+  const onScroll = () => nav.classList.toggle("scrolled", window.scrollY > 8);
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  // Animasi muncul saat digulir.
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver(entries => entries.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+    }), { threshold: 0.12 });
+    $$(".value, .program, .schedule, .features li, .steps li, .contact").forEach(el => { el.classList.add("reveal"); io.observe(el); });
+  }
+
+  document.getElementById("year").textContent = new Date().getFullYear();
+
+  // Sudah login? Ganti tombol Masuk menjadi Buka Aplikasi.
+  fetch("api.php?action=ping", { credentials: "same-origin", headers: { Accept: "application/json" } })
+    .then(r => r.json())
+    .then(res => {
+      if (!res.loggedIn) return;
+      $$("[data-login]").forEach(a => { a.textContent = "Buka Aplikasi"; a.href = "app.html"; });
+      $$(".nav-cta [data-register]").forEach(a => { a.style.display = "none"; });
+    })
+    .catch(() => { /* halaman depan tetap tampil walau server sedang tidak tersedia */ });
+});

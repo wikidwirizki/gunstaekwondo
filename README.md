@@ -56,7 +56,10 @@ Predikat: A ≥ 90 (Sangat Baik), B ≥ 80 (Baik), C ≥ 70 (Cukup), D ≥ 60 (P
 ## Struktur
 
 ```
-index.html              Halaman aplikasi (SPA)
+index.html              Halaman depan (profil Gun's Taekwondo) + tombol Masuk/Daftar
+assets/css/landing.css  Tampilan halaman depan
+assets/js/landing.js    Pengaturan halaman depan (slug academy, WhatsApp, Instagram, alamat)
+app.html                Halaman aplikasi (SPA)
 assets/css/app.css      Tema & tampilan responsif
 assets/js/core.js       Utilitas, Store (state + perubahan per baris), Remote (data berhalaman), komponen UI
 assets/js/app.js        Pemasangan awal, login/daftar/pemulihan, menu per peran, routing, topbar
@@ -72,6 +75,14 @@ database/schema.mysql.sql  Skema untuk dibuat manual (opsional)
 config.sample.php       Contoh konfigurasi → salin menjadi config.php
 ```
 
+## Halaman depan
+
+`index.html` adalah halaman profil Gun's Taekwondo Academy; aplikasi ada di `app.html`.
+Tombol **Masuk** membuka `app.html?a=gunstaekwondo` dan **Daftar** membuka formulir pendaftaran academy
+tersebut, jadi buat academy dengan slug `gunstaekwondo` di panel Super Admin. Ubah nomor WhatsApp,
+Instagram, alamat, dan slug di bagian atas `assets/js/landing.js`; teks profil, program, dan jadwal di
+`index.html` (cari komentar `GANTI`). Tautan lama seperti `/?a=slug` atau `/#/...` diteruskan otomatis ke `app.html`.
+
 ## Menjalankan
 
 ### Uji lokal (tanpa database server)
@@ -86,7 +97,7 @@ Buka <http://localhost:8000>. Database SQLite dibuat otomatis di `data/app.sqlit
 **Pemasangan Awal** meminta pembuatan akun Super Admin. Setelah itu tambahkan academy beserta admin-nya
 di menu **Academy**.
 
-Aplikasi membutuhkan `api.php` yang dijalankan oleh **PHP 8.1+**. Membuka `index.html` dengan klik dua kali,
+Aplikasi membutuhkan `api.php` yang dijalankan oleh **PHP 8.1+**. Membuka `app.html` dengan klik dua kali,
 VS Code Live Server, GitHub Pages, atau hosting statis **tidak bisa** (PHP tidak berjalan). Bila server tidak
 dapat dihubungi, aplikasi menampilkan penyebabnya dan tombol **Coba Lagi**:
 
@@ -98,7 +109,7 @@ dapat dihubungi, aplikasi menampilkan penyebabnya dan tombol **Coba Lagi**:
 | Ekstensi PHP "pdo_sqlite"/"pdo_mysql" belum aktif | Aktifkan ekstensinya di panel hosting |
 | File database tidak dapat dibuat | Pastikan folder `data/` dapat ditulis PHP (permission 755/775) |
 | Login MySQL ditolak / Database tidak ditemukan | Periksa `db_dsn`, `db_user`, `db_pass` di `config.php` |
-| api.php tidak ditemukan (404) | Unggah juga `api.php` dan folder `server/` ke folder yang sama dengan `index.html` |
+| api.php tidak ditemukan (404) | Unggah juga `api.php` dan folder `server/` ke folder yang sama dengan `app.html` |
 
 ### Hosting (cPanel / shared hosting dengan MySQL)
 

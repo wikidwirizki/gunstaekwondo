@@ -173,7 +173,7 @@ const ServerBackend = {
     if (t.startsWith("<?php") || t.includes("require __DIR__")) {
       return "PHP tidak berjalan: api.php dikirim sebagai teks biasa. Server ini (mis. Live Server, GitHub Pages, atau hosting statis) tidak mendukung PHP. Jalankan dengan php -S localhost:8000, XAMPP/Laragon, atau hosting yang mendukung PHP 8.1+.";
     }
-    if (res.status === 404) return "api.php tidak ditemukan (404). Pastikan api.php dan folder server/ ikut diunggah ke folder yang sama dengan index.html.";
+    if (res.status === 404) return "api.php tidak ditemukan (404). Pastikan api.php dan folder server/ ikut diunggah ke folder yang sama dengan app.html.";
     if (res.status === 403) return "Akses ke api.php ditolak (403) oleh server. Periksa permission file dan aturan .htaccess di hosting.";
     if (res.status === 405) return "Server menolak permintaan ke api.php (405). Server ini kemungkinan tidak menjalankan PHP.";
     if (res.status >= 500) {
