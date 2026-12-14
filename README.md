@@ -21,6 +21,8 @@ Academy dan admin-nya dikelola oleh **Super Admin**.
   terpilih dan logo academy tersebut. Tanpa `?a=`, calon anggota memilih academy dari daftar.
 - **Academy nonaktif:** semua akunnya tidak bisa login dan academy tidak muncul di formulir daftar; data tetap tersimpan.
 - Sidebar menampilkan nama & logo academy pengguna yang login (inisial bila belum ada logo).
+- **Admin academy** punya menu **Profil Academy**: ubah nama, kota, dan telepon academy; unggah/hapus
+  logo; salin tautan pendaftaran. Kode academy dan status aktif tetap diatur Super Admin.
 - Super Admin hanya melihat jumlah akun per academy, tidak melihat data latihan/keuangan academy.
 
 ## Fitur per peran
@@ -32,6 +34,7 @@ Academy dan admin-nya dikelola oleh **Super Admin**.
 | Raport | Penilaian 7 aspek berbobot, predikat A–E, grafik tren, cetak | Sama, untuk atlet binaan | Lihat & cetak raport sendiri |
 | Membership | Tambah/edit akun, aktivasi pendaftar baru, reset password, hapus | – | – |
 | Dojang | Kelola dojang/kontingen | – | – |
+| Profil Academy | Nama, kota, telepon, logo, tautan pendaftaran | – | – |
 | Jadwal | Semua jadwal, jadwal berulang mingguan | Jadwal sendiri + tombol absen | Jadwal untuk dojangnya |
 | Kehadiran | – | Hadir/Izin/Sakit/Alpa, tersimpan otomatis | – |
 | Turnamen | Kelola turnamen & peserta (kategori, hasil) | Turnamen atlet binaan | Turnamen saya |
@@ -79,8 +82,19 @@ Buka <http://localhost:8000>. Database SQLite dibuat otomatis di `data/app.sqlit
 **Pemasangan Awal** meminta pembuatan akun Super Admin. Setelah itu tambahkan academy beserta admin-nya
 di menu **Academy**.
 
-Aplikasi membutuhkan `api.php` (PHP). Bila server tidak dapat dihubungi, aplikasi menampilkan pesan
-dan tombol **Coba Lagi**; tidak ada lagi mode demo.
+Aplikasi membutuhkan `api.php` yang dijalankan oleh **PHP 8.1+**. Membuka `index.html` dengan klik dua kali,
+VS Code Live Server, GitHub Pages, atau hosting statis **tidak bisa** (PHP tidak berjalan). Bila server tidak
+dapat dihubungi, aplikasi menampilkan penyebabnya dan tombol **Coba Lagi**:
+
+| Pesan | Solusi |
+|---|---|
+| Aplikasi dibuka langsung dari file (file://) | Jalankan `php -S localhost:8000` lalu buka `http://localhost:8000` |
+| PHP tidak berjalan: api.php dikirim sebagai teks biasa | Pakai server PHP (php -S, XAMPP/Laragon) atau hosting yang mendukung PHP |
+| Versi PHP di server adalah 7.x / 8.0 | Ubah versi PHP di cPanel (Select PHP Version / MultiPHP Manager) ke 8.1+ |
+| Ekstensi PHP "pdo_sqlite"/"pdo_mysql" belum aktif | Aktifkan ekstensinya di panel hosting |
+| File database tidak dapat dibuat | Pastikan folder `data/` dapat ditulis PHP (permission 755/775) |
+| Login MySQL ditolak / Database tidak ditemukan | Periksa `db_dsn`, `db_user`, `db_pass` di `config.php` |
+| api.php tidak ditemukan (404) | Unggah juga `api.php` dan folder `server/` ke folder yang sama dengan `index.html` |
 
 ### Hosting (cPanel / shared hosting dengan MySQL)
 
@@ -165,7 +179,8 @@ mengembalikan `{success, message?, ...}`. Daftar lengkap ada di komentar bagian 
 |---|---|
 | Umum | `ping` (status server, perlu pemasangan, daftar academy aktif), `setup` (Super Admin pertama) |
 | Akun | `login`, `logout`, `register` (`academyId`), `find_account`, `reset_password`, `state`, `save_profile`, `save_member`, `delete_user`, `admin_reset_password` |
-| Super Admin | `academy_save` (baru: sertakan `admin`), `academy_delete`, `academy_logo` (multipart), `admin_save`, `admin_reset`, `admin_delete`, `logo` (GET, publik) |
+| Super Admin | `academy_save` (baru: sertakan `admin`), `academy_delete`, `academy_logo` (multipart; `remove=1` untuk menghapus), `admin_save`, `admin_reset`, `admin_delete`, `logo` (GET, publik) |
+| Admin academy | `academy_profile` (`name`, `city`, `phone`, `version`), `academy_logo` (academy sendiri) |
 | Dojang | `dojang_save`, `dojang_delete` |
 | Jadwal & absensi | `schedule_save` (`repeatWeeks` 1–26), `schedule_delete`, `schedules_list`, `attendance_list`, `attendance_set` |
 | Turnamen | `tournament_save`, `tournament_delete`, `participant_save`, `participant_delete` |

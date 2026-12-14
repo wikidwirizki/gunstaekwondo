@@ -6,7 +6,7 @@
 
 const MENUS = {
   "Super Admin": [
-    ["academies", "Academy", "home"],
+    ["academies", "Academy", "building"],
     ["admins", "Admin Academy", "users"],
     ["profile", "Profil Saya", "user"],
   ],
@@ -19,6 +19,7 @@ const MENUS = {
     ["schedule", "Jadwal Latihan", "calendar"],
     ["tournament", "Turnamen", "trophy"],
     ["finance", "Keuangan", "wallet"],
+    ["academy", "Profil Academy", "building"],
     ["profile", "Profil Saya", "user"],
   ],
   Pelatih: [
@@ -343,6 +344,7 @@ const App = {
 
   render(animate = false) {
     if (!Store.me || !this.page) return;
+    this.shellBrand(); // nama/logo academy bisa berubah dari halaman Profil Academy
     const page = Pages[this.page];
     const label = (this.menu().find(m => m[0] === this.page) || [])[1];
     $("#pageTitle").textContent = label || "Beranda";

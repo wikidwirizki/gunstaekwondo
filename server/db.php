@@ -153,6 +153,29 @@ function db(): PDO
     return $pdo;
 }
 
+/** Pesan yang bisa ditindaklanjuti untuk kesalahan koneksi database yang umum. */
+function db_error_hint(string $msg): string
+{
+    $sqlite = str_starts_with(app_config()['db_dsn'], 'sqlite:');
+    $checks = [
+        'could not find driver' => $sqlite
+            ? 'Ekstensi PHP "pdo_sqlite" belum aktif. Aktifkan di panel hosting, atau pakai MySQL lewat config.php.'
+            : 'Ekstensi PHP "pdo_mysql" belum aktif. Aktifkan di panel hosting (Select PHP Version → Extensions).',
+        'unable to open database' => 'File database tidak dapat dibuat. Pastikan folder data/ ada dan dapat ditulis oleh PHP (permission 755/775).',
+        'readonly database' => 'Database hanya-baca. Pastikan folder data/ dan file data/app.sqlite dapat ditulis oleh PHP.',
+        'Access denied' => 'Login MySQL ditolak. Periksa db_user dan db_pass di config.php.',
+        'Unknown database' => 'Database MySQL tidak ditemukan. Periksa nama database (dbname) di db_dsn pada config.php.',
+        'Connection refused' => 'Server MySQL tidak dapat dihubungi. Periksa host di db_dsn pada config.php.',
+        'getaddrinfo' => 'Host MySQL tidak dikenal. Periksa host di db_dsn pada config.php.',
+    ];
+    foreach ($checks as $needle => $hint) {
+        if (stripos($msg, $needle) !== false) {
+            return $hint;
+        }
+    }
+    return 'Terjadi kesalahan database. Periksa pengaturan database di config.php dan error log hosting.';
+}
+
 function is_sqlite(?PDO $pdo = null): bool
 {
     static $driver = null;

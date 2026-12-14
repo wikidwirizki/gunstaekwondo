@@ -158,12 +158,51 @@ function remove_logo_file(string $logo): void
     }
 }
 
-/** Unggah logo academy (multipart: id, file). */
+/** Admin academy: ubah nama, kota, dan telepon academy-nya sendiri (kode & status diatur Super Admin). */
+function act_academy_profile(array $me, array $b): never
+{
+    if ($me['role'] !== 'Admin') {
+        fail('Hanya Admin academy yang dapat mengubah profil academy.', 403);
+    }
+    $a = academy_find(require_tenant()) ?? fail('Academy tidak ditemukan.', 404);
+    $name = clean_text($b['name'] ?? '', 160);
+    if ($name === '') {
+        fail('Nama academy wajib diisi.', 422);
+    }
+    $version = isset($b['version']) && is_numeric($b['version']) ? (int)$b['version'] : null;
+    if ($version !== null && (int)$a['version'] !== $version) {
+        conflict();
+    }
+    q('UPDATE academies SET name = ?, city = ?, phone = ?, version = version + 1, updated_at = ? WHERE id = ?',
+        [$name, clean_text($b['city'] ?? '', 120), clean_text($b['phone'] ?? '', 40), now(), $a['id']]);
+    ok(['academy' => academy_public(academy_find($a['id'])), 'message' => 'Profil academy tersimpan.']);
+}
+
+/**
+ * Unggah atau hapus logo academy (multipart: id, file | remove=1).
+ * Super Admin: academy mana pun. Admin: hanya academy-nya sendiri.
+ */
 function action_academy_logo(): void
 {
     $me = require_login();
-    require_super($me);
-    $a = academy_find((string)($_POST['id'] ?? '')) ?? fail('Academy tidak ditemukan.', 404);
+    if (is_super($me)) {
+        $a = academy_find((string)($_POST['id'] ?? '')) ?? fail('Academy tidak ditemukan.', 404);
+    } elseif ($me['role'] === 'Admin') {
+        $a = academy_find(require_tenant()) ?? fail('Academy tidak ditemukan.', 404);
+    } else {
+        fail('Akses ditolak.', 403);
+    }
+    $done = function (string $message) use ($me, $a): never {
+        if (is_super($me)) {
+            platform_out($message);
+        }
+        ok(['academy' => academy_public(academy_find($a['id'])), 'message' => $message]);
+    };
+    if (!empty($_POST['remove'])) {
+        q("UPDATE academies SET logo = '', version = version + 1, updated_at = ? WHERE id = ?", [now(), $a['id']]);
+        remove_logo_file($a['logo']);
+        $done('Logo academy dihapus.');
+    }
     $file = $_FILES['file'] ?? null;
     if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         fail('File logo tidak terkirim.', 422);
@@ -186,7 +225,7 @@ function action_academy_logo(): void
     }
     q('UPDATE academies SET logo = ?, version = version + 1, updated_at = ? WHERE id = ?', [$name, now(), $a['id']]);
     remove_logo_file($a['logo']);
-    platform_out('Logo academy diperbarui.');
+    $done('Logo academy diperbarui.');
 }
 
 /** Logo academy bersifat publik (tampil di halaman login & daftar). */

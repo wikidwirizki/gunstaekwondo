@@ -27,10 +27,28 @@ declare(strict_types=1);
  *   GET  api.php?action=proof&path=uploads/.. Menampilkan bukti pembayaran (Admin/pemilik/pelatih)
  *
  * Super Admin (server/platform.php): academy_save/delete, admin_save/reset/delete,
- *   academy_logo (multipart: id, file), logo&f=... (publik).
+ *   academy_logo (multipart: id, file | remove=1), logo&f=... (publik).
+ * Admin academy: academy_profile {name, city, phone, version}, academy_logo (academy sendiri).
  *
  * Semua respons JSON berbentuk {success: bool, message?: string, ...}.
  */
+
+// Cek versi PHP sebelum memuat kode yang memakai sintaks PHP 8.1.
+if (PHP_VERSION_ID < 80100) {
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code(500);
+    echo json_encode(['success' => false, 'message' => 'Versi PHP di server adalah ' . PHP_VERSION
+        . ', sedangkan aplikasi ini butuh PHP 8.1 atau lebih baru. Ubah versi PHP di panel hosting (cPanel: "Select PHP Version" / "MultiPHP Manager").']);
+    exit;
+}
+foreach (['pdo', 'json', 'mbstring', 'fileinfo'] as $ext) {
+    if (!extension_loaded($ext)) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(500);
+        echo json_encode(['success' => false, 'message' => "Ekstensi PHP \"$ext\" belum aktif. Aktifkan di panel hosting (Select PHP Version → Extensions)."]);
+        exit;
+    }
+}
 
 require __DIR__ . '/server/bootstrap.php';
 require __DIR__ . '/server/db.php';
@@ -50,7 +68,7 @@ try {
     route($action);
 } catch (PDOException $e) {
     error_log('[gt] DB error: ' . $e->getMessage());
-    fail('Terjadi kesalahan database. Periksa config.php.', 500);
+    fail(db_error_hint($e->getMessage()), 500);
 } catch (Throwable $e) {
     error_log('[gt] ' . $e->getMessage());
     fail('Terjadi kesalahan pada server.', 500);
@@ -90,6 +108,10 @@ function route(string $action): void
         case 'academy_logo':
             require_post();
             action_academy_logo();
+
+        case 'academy_profile':
+            require_post();
+            act_academy_profile(require_academy_user(), body());
 
         case 'logo':
             action_view_logo();

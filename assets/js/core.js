@@ -118,6 +118,7 @@ const ICON_PATHS = {
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.1 4M6.6 6.6C3.8 8.3 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4.4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  building: '<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18"/><path d="M8 7h4M8 11h4M8 15h4"/>',
 };
 
 function icon(name, cls = "") {
@@ -150,16 +151,36 @@ const ServerBackend = {
       opt.headers["X-Requested-With"] = "GunsTaekwondo";
       opt.body = JSON.stringify(data);
     }
+    if (location.protocol === "file:") {
+      throw new ApiError("Aplikasi dibuka langsung dari file (file://). Jalankan lewat server PHP, misalnya: php -S localhost:8000, lalu buka http://localhost:8000.", 0);
+    }
     let res;
     try {
       res = await fetch(url, opt);
     } catch {
       throw new ApiError("Server tidak dapat dihubungi. Periksa koneksi internet.", 0);
     }
+    const text = await res.text();
     let json;
-    try { json = await res.json(); } catch { throw new ApiError("Respons server bukan JSON. Periksa api.php dan config.php.", res.status); }
+    try { json = JSON.parse(text); } catch { throw new ApiError(ServerBackend.diagnose(res, text), res.status); }
     if (!res.ok || !json.success) throw new ApiError(json.message || "Permintaan gagal.", res.status);
     return json;
+  },
+
+  /** Jelaskan respons yang bukan JSON (penyebab umum saat pemasangan). */
+  diagnose(res, text) {
+    const t = text.trim();
+    if (t.startsWith("<?php") || t.includes("require __DIR__")) {
+      return "PHP tidak berjalan: api.php dikirim sebagai teks biasa. Server ini (mis. Live Server, GitHub Pages, atau hosting statis) tidak mendukung PHP. Jalankan dengan php -S localhost:8000, XAMPP/Laragon, atau hosting yang mendukung PHP 8.1+.";
+    }
+    if (res.status === 404) return "api.php tidak ditemukan (404). Pastikan api.php dan folder server/ ikut diunggah ke folder yang sama dengan index.html.";
+    if (res.status === 403) return "Akses ke api.php ditolak (403) oleh server. Periksa permission file dan aturan .htaccess di hosting.";
+    if (res.status === 405) return "Server menolak permintaan ke api.php (405). Server ini kemungkinan tidak menjalankan PHP.";
+    if (res.status >= 500) {
+      const m = /(Parse error|Fatal error|syntax error)[^<\n]*/i.exec(t.replace(/<[^>]+>/g, ""));
+      return `Terjadi error PHP di server (${res.status})${m ? ": " + m[0].slice(0, 160) : ""}. Pastikan PHP 8.1+ aktif, lalu periksa error log hosting.`;
+    }
+    return `Respons server tidak dikenali (HTTP ${res.status}). Pastikan api.php dijalankan oleh PHP 8.1+.`;
   },
 };
 
@@ -240,7 +261,7 @@ const Store = {
     try {
       const result = await this.backend.call(action, data);
       this.apply(result);
-      if (result.state || result.user || result.changes || result.platform) this.emit();
+      if (result.state || result.user || result.changes || result.platform || result.academy) this.emit();
       return result;
     } catch (err) {
       if (err.status === 401 && this.me) App.sessionExpired();

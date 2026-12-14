@@ -1,4 +1,4 @@
-/* Panel Super Admin: daftar academy (tenant) dan akun Admin setiap academy. */
+/* Panel Super Admin (daftar academy & admin) dan halaman Profil Academy untuk Admin academy. */
 "use strict";
 
 const Platform = {
@@ -74,19 +74,31 @@ const Platform = {
     });
   },
 
+  /** Unggah/hapus logo. Super Admin menyertakan id academy; Admin selalu academy-nya sendiri. */
   logoForm(a) {
+    const send = fd => { if (Store.isSuper) fd.append("id", a.id); return Platform.save("academy_logo", fd); };
     UI.modal({
       title: "Logo Academy", subtitle: a.name, submit: "Unggah",
-      body: `<div class="academy-cell" style="margin-bottom:14px">${this.logo(a)}<small>Logo saat ini${a.logo ? "" : ": belum ada (memakai inisial)"}</small></div>
-        ${UI.field("File Logo", `<input name="file" type="file" accept="image/png,image/jpeg,image/webp" required>`, "PNG/JPG/WEBP, maksimal 1 MB. Sebaiknya persegi dengan latar transparan.")}`,
+      body: `<div class="academy-cell" style="margin-bottom:14px">${this.logo(a)}<small>Logo saat ini${a.logo ? "" : ": belum ada (memakai inisial)"}</small>
+          ${a.logo ? `<button type="button" class="btn btn-small btn-danger" data-remove-logo style="margin-left:auto">Hapus Logo</button>` : ""}</div>
+        ${UI.field("File Logo Baru", `<input name="file" type="file" accept="image/png,image/jpeg,image/webp" required>`, "PNG/JPG/WEBP, maksimal 1 MB. Sebaiknya persegi dengan latar transparan.")}`,
+      onOpen(form, wrap) {
+        const btn = $("[data-remove-logo]", wrap);
+        if (!btn) return;
+        btn.onclick = async () => {
+          if (!(await UI.confirm("Hapus logo academy? Inisial nama akan dipakai sebagai gantinya.", { title: "Hapus Logo", ok: "Hapus" }))) return;
+          const fd = new FormData();
+          fd.append("remove", "1");
+          try { await send(fd); $("[data-close]", wrap).click(); } catch (e) { UI.toast(e.message, "error"); }
+        };
+      },
       async onSubmit(form) {
         const file = form.file.files[0];
         if (!file) throw new Error("Pilih file logo.");
         if (file.size > 1024 * 1024) throw new Error("Ukuran logo maksimal 1 MB.");
         const fd = new FormData();
-        fd.append("id", a.id);
         fd.append("file", file);
-        await Platform.save("academy_logo", fd);
+        await send(fd);
       },
     });
   },
@@ -233,5 +245,59 @@ Pages.admins = {
     $$("[data-edit]", root).forEach(b => (b.onclick = () => Platform.adminForm(find(b.dataset.edit))));
     $$("[data-reset]", root).forEach(b => (b.onclick = () => Platform.resetAdmin(find(b.dataset.reset))));
     $$("[data-del]", root).forEach(b => (b.onclick = () => Platform.removeAdmin(find(b.dataset.del))));
+  },
+};
+
+/* ---------------------------------------------------------------- Admin academy */
+
+Pages.academy = {
+  render(root) {
+    const a = Store.academy;
+    if (!a) { root.innerHTML = `<div class="card">Data academy tidak tersedia.</div>`; return; }
+    const users = Store.state.users;
+    const count = role => users.filter(u => u.role === role).length;
+    const link = Platform.registerLink(a);
+    root.innerHTML = `
+      <div class="card profile-card">
+        <div class="profile-head">
+          ${Platform.logo(a, "academy-logo academy-logo-lg")}
+          <div><h2>${esc(a.name)}</h2><p>${esc(a.city || "Kota belum diisi")}</p></div>
+          <div class="action-buttons" style="margin-left:auto">
+            <button class="btn btn-secondary" id="editLogo">Ganti Logo</button>
+            <button class="btn btn-primary" id="editAcademy">Edit Profil</button>
+          </div>
+        </div>
+        <div class="profile-rows">
+          <div class="profile-row"><span>Nama Academy</span><b>${esc(a.name)}</b></div>
+          <div class="profile-row"><span>Kota</span><b>${esc(a.city || "-")}</b></div>
+          <div class="profile-row"><span>No. Telepon</span><b>${esc(a.phone || "-")}</b></div>
+          <div class="profile-row"><span>Kode Academy</span><b><code>${esc(a.slug)}</code></b></div>
+          <div class="profile-row"><span>Anggota</span><b>${count("Admin")} admin • ${count("Pelatih")} pelatih • ${count("Atlet")} atlet</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-title">Tautan Pendaftaran</div>
+        <p class="muted">Bagikan tautan ini ke atlet dan pelatih. Formulir daftar akan langsung memilih academy Anda dan menampilkan logonya. Akun baru muncul di menu <b>Anggota</b> dengan status Pending untuk Anda aktifkan.</p>
+        <div class="reg-link-box"><input id="regLink" readonly value="${esc(link)}"><button class="btn btn-primary" id="copyLink">Salin</button></div>
+      </div>
+      <div class="notice">Kode academy dan status aktif diatur oleh pengelola platform (Super Admin).</div>`;
+    $("#editAcademy", root).onclick = () => this.form(a);
+    $("#editLogo", root).onclick = () => Platform.logoForm(a);
+    $("#copyLink", root).onclick = () => Platform.copyLink(a);
+    $("#regLink", root).onfocus = e => e.target.select();
+  },
+
+  form(a) {
+    UI.modal({
+      title: "Edit Profil Academy", subtitle: `Kode: ${a.slug}`,
+      body: `${UI.field("Nama Academy", `<input name="name" value="${esc(a.name)}" maxlength="160" required>`)}
+        <div class="form-grid-2">
+          ${UI.field("Kota", `<input name="city" value="${esc(a.city || "")}" maxlength="120">`)}
+          ${UI.field("No. Telepon", `<input name="phone" type="tel" value="${esc(a.phone || "")}" maxlength="40">`)}
+        </div>`,
+      async onSubmit(form, d) {
+        await Platform.save("academy_profile", { name: d.name, city: d.city, phone: d.phone, version: a.version });
+      },
+    });
   },
 };
