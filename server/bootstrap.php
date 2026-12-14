@@ -86,7 +86,15 @@ function client_ip(): string
 
 function ok(array $extra = []): never
 {
-    echo json_encode(['success' => true] + $extra, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $json = json_encode(['success' => true] + $extra, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    // Respons besar (mis. state awal) dikompres bila server belum melakukannya.
+    if (strlen($json) > 8192 && function_exists('gzencode') && !ini_get('zlib.output_compression')
+        && str_contains($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '', 'gzip') && !headers_sent()) {
+        header('Content-Encoding: gzip');
+        header('Vary: Accept-Encoding');
+        $json = gzencode($json, 5);
+    }
+    echo $json;
     exit;
 }
 

@@ -98,9 +98,8 @@ Pages.athletes = {
     $$("[data-remove]", root).forEach(b => (b.onclick = async () => {
       const a = Store.user(b.dataset.remove);
       if (!(await UI.confirm(`Lepas ${a ? a.name : "atlet"} dari daftar atlet binaan Anda?`, { ok: "Lepas" }))) return;
-      const key = lc(Store.me.email);
-      Store.state.coach_athletes[key] = Store.coachAthleteEmails().filter(e => e !== lc(b.dataset.remove));
-      Store.save("coach_athletes", "Atlet dilepas dari daftar binaan.");
+      const athletes = Store.coachAthleteEmails().filter(e => e !== lc(b.dataset.remove));
+      Store.run("coach_athletes_set", { athletes }, "Atlet dilepas dari daftar binaan.");
     }));
   },
 
@@ -127,8 +126,7 @@ Pages.athletes = {
         $("#pickerSearch", form).oninput = apply;
       },
       async onSubmit(form, data) {
-        Store.state.coach_athletes[lc(Store.me.email)] = data.athletes || [];
-        if (!(await Store.save("coach_athletes", "Daftar atlet binaan diperbarui."))) return false;
+        await Store.mutate("coach_athletes_set", { athletes: data.athletes || [] }, { message: "Daftar atlet binaan diperbarui." });
       },
     });
   },
@@ -139,11 +137,11 @@ Pages.athletes = {
     const note = (Store.state.athlete_notes || {})[lc(email)] || {};
     const rate = Store.attendanceRate(email);
     const ready = (a.status || "Aktif") !== "Aktif" ? ["BELUM AKTIF", "gray"] : rate === null ? ["SIAP LATIHAN", "green"] : rate >= 75 ? ["SIAP TANDING", "green"] : rate >= 50 ? ["PERLU KONSISTENSI", "amber"] : ["PERLU PERHATIAN", "red"];
-    const activity = [
-      ...Store.state.attendance.filter(r => lc(r.athleteEmail) === lc(email)).map(r => ({ date: r.date, text: `Kehadiran: ${r.status}` })),
-      ...Store.tournamentsOf(email).map(t => ({ date: t.date, text: `Turnamen ${t.name} — ${(t.participants.find(p => lc(p.email) === lc(email)) || {}).status || ""}` })),
-      ...Store.state.assessments.filter(r => lc(r.athleteEmail) === lc(email)).map(r => ({ date: r.date, text: `Raport ${r.period}: ${r.finalScore} (${grade(r.finalScore)})` })),
-    ].sort((x, y) => String(y.date).localeCompare(x.date)).slice(0, 8);
+    const tournaments = Store.tournamentsOf(email).map(t => ({ date: t.date, text: `Turnamen ${t.name} — ${(t.participants.find(p => lc(p.email) === lc(email)) || {}).status || ""}` }));
+    const timeline = list => {
+      const items = list.sort((x, y) => String(y.date).localeCompare(x.date)).slice(0, 8);
+      return items.length ? items.map(x => `<div class="timeline-item"><b>${esc(fmtDate(x.date))}</b><span>${esc(x.text)}</span></div>`).join("") : '<div class="empty-state">Belum ada aktivitas.</div>';
+    };
     const canEdit = Store.me.role === "Admin" || Store.coachAthleteEmails().includes(lc(email));
 
     UI.modal({
@@ -171,12 +169,26 @@ Pages.athletes = {
         ${UI.field("Catatan Pelatih", `<textarea name="note" rows="4" placeholder="Fokus teknik, disiplin latihan, evaluasi, dan perkembangan..." ${canEdit ? "" : "disabled"}>${esc(note.note || "")}</textarea>`)}
         ${note.updatedAt ? `<small class="muted">Terakhir diperbarui ${esc(fmtDate(note.updatedAt))}${note.by ? " oleh " + esc(note.by) : ""}</small>` : ""}
         <h3 class="sub-title">Aktivitas Terbaru</h3>
-        <div class="timeline">${activity.length ? activity.map(x => `<div class="timeline-item"><b>${esc(fmtDate(x.date))}</b><span>${esc(x.text)}</span></div>`).join("") : '<div class="empty-state">Belum ada aktivitas.</div>'}</div>`,
+        <div class="timeline" id="athleteTimeline"><div class="empty-state"><span class="mini-spinner"></span> Memuat aktivitas...</div></div>`,
+      onOpen(form) {
+        // Riwayat absensi & raport diambil langsung dari server (tidak disimpan di state).
+        const opt = { loading: false, quiet: true };
+        Promise.all([
+          Store.call("attendance_list", { athlete: lc(email), limit: 10 }, opt),
+          Store.call("assessments_list", { athlete: lc(email) }, opt),
+        ]).then(([att, rpt]) => {
+          const el = $("#athleteTimeline", form);
+          if (!el) return;
+          el.innerHTML = timeline([
+            ...att.items.map(r => ({ date: r.date, text: `Kehadiran: ${r.status}` })),
+            ...tournaments,
+            ...rpt.items.map(r => ({ date: r.date, text: `Raport ${r.period}: ${r.finalScore} (${grade(r.finalScore)})` })),
+          ]);
+        }).catch(e => { const el = $("#athleteTimeline", form); if (el) el.innerHTML = `<div class="empty-state">${esc(e.message)}</div>`; });
+      },
       async onSubmit(form, data) {
-        const notes = { ...(Store.state.athlete_notes || {}) };
-        notes[lc(email)] = { category: data.category, target: data.target, note: data.note, updatedAt: today(), by: Store.me.name };
-        Store.state.athlete_notes = notes;
-        if (!(await Store.save("athlete_notes", "Perkembangan atlet tersimpan."))) return false;
+        await Store.mutate("note_save", { email: lc(email), category: data.category, target: data.target, note: data.note, version: note.version },
+          { message: "Perkembangan atlet tersimpan." });
       },
     });
   },

@@ -1,7 +1,7 @@
 /* Keuangan: Admin (iuran & transaksi), Pelatih (iuran atlet binaan), Atlet (tagihan saya). */
 "use strict";
 
-const FinanceFilter = { status: "", period: "", txType: "", txMonth: "" };
+const FinanceFilter = { status: "", period: "", page: 1, txType: "", txMonth: "", txPage: 1 };
 
 function proofLink(fee) {
   if (!fee.proof) return '<span class="muted">-</span>';
@@ -20,9 +20,21 @@ function showProof(fee) {
   });
 }
 
-function bindProof(root) {
-  $$("[data-proof]", root).forEach(b => (b.onclick = () => showProof(Store.state.fees.find(f => f.id === b.dataset.proof))));
+function bindProof(root, list) {
+  $$("[data-proof]", root).forEach(b => (b.onclick = () => showProof(list.find(f => f.id === b.dataset.proof))));
 }
+
+/** Daftar iuran berhalaman dari server (semua peran; server membatasi cakupannya). */
+function feeEntry(extra = {}) {
+  const f = FinanceFilter;
+  const params = { status: f.status, period: f.period, page: f.page, ...extra };
+  return Remote.load("fees:" + JSON.stringify(params), "fees_list", params);
+}
+
+const feeRow = {
+  member: x => `<strong>${esc(Store.userName(x.memberEmail))}</strong>`,
+  overdue: x => (x.status === "Belum Lunas" && x.dueDate && x.dueDate < today() ? ' <span class="badge badge-red">Lewat</span>' : ""),
+};
 
 Pages.finance = {
   render(root) {
@@ -32,59 +44,74 @@ Pages.finance = {
     return this.athlete(root);
   },
 
+  /** Filter iuran (status & periode) + navigasi halaman. */
+  bindFeeFilters(root) {
+    const f = FinanceFilter;
+    const st = $("#fStatus", root);
+    if (st) st.onchange = e => { f.status = e.target.value; f.page = 1; App.render(); };
+    const pe = $("#fPeriod", root);
+    if (pe) pe.addEventListener("input", debounce(e => { f.period = e.target.value.trim(); f.page = 1; App.render(); }, 300));
+    bindPager(root, "fees", p => { f.page = p; App.render(); });
+  },
+
+  feeFilters() {
+    const f = FinanceFilter;
+    return `${UI.field("Status", `<select id="fStatus">${options(APP.feeStatus, f.status, "Semua Status")}</select>`)}
+      ${UI.field("Periode", `<input id="fPeriod" type="text" placeholder="Contoh: Desember 2026" value="${esc(f.period)}">`)}`;
+  },
+
   /* ------------------------------------------------------------ admin */
   admin(root) {
-    const s = Store.state;
     const f = FinanceFilter;
-    const sum = list => list.reduce((a, t) => a + (Number(t.amount) || 0), 0);
-    const income = sum(s.transactions.filter(t => t.type === "Pemasukan"));
-    const expense = sum(s.transactions.filter(t => t.type === "Pengeluaran"));
-    const unpaid = s.fees.filter(x => x.status !== "Lunas");
-    const fees = s.fees.filter(x => (!f.status || x.status === f.status) && (!f.period || lc(x.period).includes(lc(f.period))))
-      .sort((a, b) => ({ "Menunggu Verifikasi": 0, "Belum Lunas": 1, Lunas: 2 }[a.status] - { "Menunggu Verifikasi": 0, "Belum Lunas": 1, Lunas: 2 }[b.status]) || String(b.dueDate).localeCompare(a.dueDate));
-    const tx = s.transactions.filter(t => (!f.txType || t.type === f.txType) && (!f.txMonth || String(t.date).startsWith(f.txMonth)))
-      .sort((a, b) => String(b.date).localeCompare(a.date));
-    const months = [...new Set(s.transactions.map(t => String(t.date).slice(0, 7)).filter(Boolean))].sort().reverse();
+    const fin = Store.state.finance || { income: 0, expense: 0, unpaidCount: 0, unpaidAmount: 0 };
+    const feeE = feeEntry();
+    const fees = feeE.data ? feeE.data.items : [];
+    const txParams = { type: f.txType, month: f.txMonth, page: f.txPage };
+    const txE = Remote.load("tx:" + JSON.stringify(txParams), "transactions_list", txParams);
+    const tx = txE.data ? txE.data.items : [];
+    const months = txE.data ? txE.data.months : (f.txMonth ? [f.txMonth] : []);
 
     root.innerHTML = `
       <div class="welcome"><h1>Manajemen Keuangan</h1><p>Kelola iuran member, pemasukan, pengeluaran, dan saldo Gun's Taekwondo.</p></div>
       <div class="cards">
-        ${statCard("Total Pemasukan", rupiah(income), { note: "Seluruh pemasukan tercatat", tone: "green" })}
-        ${statCard("Total Pengeluaran", rupiah(expense), { note: "Seluruh pengeluaran tercatat", tone: "red" })}
-        ${statCard("Saldo", rupiah(income - expense), { note: "Pemasukan dikurangi pengeluaran" })}
-        ${statCard("Iuran Belum Lunas", rupiah(sum(unpaid)), { note: `${unpaid.length} data belum lunas`, tone: "amber" })}
+        ${statCard("Total Pemasukan", rupiah(fin.income), { note: "Seluruh pemasukan tercatat", tone: "green" })}
+        ${statCard("Total Pengeluaran", rupiah(fin.expense), { note: "Seluruh pengeluaran tercatat", tone: "red" })}
+        ${statCard("Saldo", rupiah(fin.income - fin.expense), { note: "Pemasukan dikurangi pengeluaran" })}
+        ${statCard("Iuran Belum Lunas", rupiah(fin.unpaidAmount), { note: `${fin.unpaidCount} data belum lunas`, tone: "amber" })}
       </div>
       ${tableCard({
         title: "Iuran Member",
         actions: `<button class="btn btn-secondary" id="bulkFee">Buat Iuran Massal</button><button class="btn btn-primary" id="addFee">+ Tambah Iuran</button>`,
-        filters: `${UI.field("Status", `<select id="fStatus">${options(APP.feeStatus, f.status, "Semua Status")}</select>`)}
-          ${UI.field("Periode", `<input id="fPeriod" type="text" placeholder="Contoh: Desember 2026" value="${esc(f.period)}">`)}`,
+        filters: this.feeFilters(),
         head: ["Member", "Periode", "Nominal", "Jatuh Tempo", "Tanggal Bayar", "Bukti", "Status", "Aksi"],
-        body: fees.length ? fees.map(x => `<tr${x.status === "Menunggu Verifikasi" ? ' class="row-highlight"' : ""}>
-            <td><strong>${esc(Store.userName(x.memberEmail))}</strong></td><td>${esc(x.period)}</td><td>${rupiah(x.amount)}</td>
+        body: remoteRows(feeE, 8, "Belum ada data iuran.") || fees.map(x => `<tr${x.status === "Menunggu Verifikasi" ? ' class="row-highlight"' : ""}>
+            <td>${feeRow.member(x)}</td><td>${esc(x.period)}</td><td>${rupiah(x.amount)}</td>
             <td>${esc(fmtDate(x.dueDate))}</td><td>${esc(fmtDate(x.date))}</td><td>${proofLink(x)}</td><td>${badge(x.status)}</td>
             <td class="col-actions nowrap">
               ${x.status === "Menunggu Verifikasi" ? `<button class="btn btn-success btn-small" data-ok="${esc(x.id)}">Konfirmasi</button><button class="btn btn-warning btn-small" data-reject="${esc(x.id)}">Tolak</button>` : ""}
               <button class="btn btn-secondary btn-small" data-edit="${esc(x.id)}">Edit</button>
-              <button class="btn btn-danger btn-small" data-del="${esc(x.id)}">Hapus</button></td></tr>`).join("")
-          : emptyRow(8, "Belum ada data iuran."),
+              <button class="btn btn-danger btn-small" data-del="${esc(x.id)}">Hapus</button></td></tr>`).join(""),
       })}
+      ${pager(feeE.data, "fees")}
       ${tableCard({
         title: "Riwayat Transaksi",
+        subtitle: txE.data && (f.txType || f.txMonth) ? `Saldo hasil filter: ${rupiah(txE.data.net)}` : "",
         actions: `<button class="btn btn-primary" id="addTx">+ Tambah Transaksi</button>`,
         filters: `${UI.field("Jenis", `<select id="tType">${options(["Pemasukan", "Pengeluaran"], f.txType, "Semua Jenis")}</select>`)}
           ${UI.field("Bulan", `<select id="tMonth">${options(months.map(m => [m, `${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}`]), f.txMonth, "Semua Bulan")}</select>`)}`,
         head: ["Tanggal", "Jenis", "Kategori", "Keterangan", "Nominal", "Aksi"],
-        body: tx.length ? tx.map(t => `<tr><td>${esc(fmtDate(t.date))}</td><td>${badge(t.type, t.type === "Pemasukan" ? "green" : "red")}</td>
+        body: remoteRows(txE, 6, "Belum ada transaksi.") || tx.map(t => `<tr><td>${esc(fmtDate(t.date))}</td><td>${badge(t.type, t.type === "Pemasukan" ? "green" : "red")}</td>
             <td>${esc(t.category)}</td><td>${esc(t.description || "-")}</td>
             <td class="${t.type === "Pemasukan" ? "text-green" : "text-red"}"><b>${t.type === "Pemasukan" ? "+" : "−"}${rupiah(t.amount)}</b></td>
-            <td class="col-actions"><button class="btn btn-danger btn-small" data-tdel="${esc(t.id)}">Hapus</button></td></tr>`).join("")
-          : emptyRow(6, "Belum ada transaksi."),
-      })}`;
+            <td class="col-actions"><button class="btn btn-danger btn-small" data-tdel="${esc(t.id)}">Hapus</button></td></tr>`).join(""),
+      })}
+      ${pager(txE.data, "tx")}`;
 
-    const rerender = (id, key, ev = "change") => $("#" + id, root).addEventListener(ev, e => { FinanceFilter[key] = e.target.value; App.render(); });
-    rerender("fStatus", "status"); rerender("fPeriod", "period", "input"); rerender("tType", "txType"); rerender("tMonth", "txMonth");
-    const fee = id => s.fees.find(x => x.id === id);
+    this.bindFeeFilters(root);
+    $("#tType", root).onchange = e => { f.txType = e.target.value; f.txPage = 1; App.render(); };
+    $("#tMonth", root).onchange = e => { f.txMonth = e.target.value; f.txPage = 1; App.render(); };
+    bindPager(root, "tx", p => { f.txPage = p; App.render(); });
+    const fee = id => fees.find(x => x.id === id);
     $("#addFee", root).onclick = () => this.feeForm();
     $("#bulkFee", root).onclick = () => this.bulkForm();
     $("#addTx", root).onclick = () => this.txForm();
@@ -92,26 +119,24 @@ Pages.finance = {
     $$("[data-ok]", root).forEach(b => (b.onclick = async () => {
       const x = fee(b.dataset.ok);
       if (!(await UI.confirm(`Konfirmasi pembayaran ${Store.userName(x.memberEmail)} (${x.period}) sebagai Lunas? Pemasukan akan tercatat otomatis.`, { ok: "Konfirmasi", danger: false }))) return;
-      x.status = "Lunas"; x.date = today(); x.verifiedBy = Store.me.email;
-      Store.save("fees", "Pembayaran dikonfirmasi.");
+      Store.run("fee_verify", { id: x.id, decision: "paid", version: x.version }, "Pembayaran dikonfirmasi.");
     }));
     $$("[data-reject]", root).forEach(b => (b.onclick = async () => {
       const x = fee(b.dataset.reject);
       if (!(await UI.confirm("Tolak bukti pembayaran ini? Atlet perlu mengirim ulang bukti.", { ok: "Tolak" }))) return;
-      Object.assign(x, { status: "Belum Lunas", proof: "", paymentMethod: "" });
-      Store.save("fees", "Bukti pembayaran ditolak.");
+      Store.run("fee_verify", { id: x.id, decision: "reject", version: x.version }, "Bukti pembayaran ditolak.");
     }));
     $$("[data-del]", root).forEach(b => (b.onclick = async () => {
-      if (!(await UI.confirm("Hapus data iuran ini?", { ok: "Hapus" }))) return;
-      s.fees = s.fees.filter(x => x.id !== b.dataset.del);
-      Store.save("fees", "Iuran dihapus.");
+      const x = fee(b.dataset.del);
+      if (!(await UI.confirm("Hapus data iuran ini?" + (x.status === "Lunas" ? " Pemasukan otomatis dari iuran ini juga dihapus." : ""), { ok: "Hapus" }))) return;
+      Store.run("fee_delete", { id: x.id, version: x.version }, "Iuran dihapus.");
     }));
     $$("[data-tdel]", root).forEach(b => (b.onclick = async () => {
+      const t = tx.find(x => x.id === b.dataset.tdel);
       if (!(await UI.confirm("Hapus transaksi ini?", { ok: "Hapus" }))) return;
-      s.transactions = s.transactions.filter(x => x.id !== b.dataset.tdel);
-      Store.save("transactions", "Transaksi dihapus.");
+      Store.run("transaction_delete", { id: t.id, version: t.version }, "Transaksi dihapus.");
     }));
-    bindProof(root);
+    bindProof(root, fees);
   },
 
   feeForm(fee) {
@@ -129,12 +154,8 @@ Pages.finance = {
         </div>
         ${UI.field("Status", `<select name="status">${options(APP.feeStatus, fee?.status || "Belum Lunas")}</select>`)}`,
       async onSubmit(form, d) {
-        const data = { memberEmail: d.memberEmail, period: d.period, amount: Number(d.amount), dueDate: d.dueDate, date: d.date, status: d.status };
-        if (data.status === "Lunas" && !data.date) data.date = today();
-        if (data.status !== "Lunas" && !fee) data.date = "";
-        if (fee) Object.assign(fee, data);
-        else Store.state.fees.push({ id: "fee-" + uid(), ...data, paymentMethod: "", proof: "" });
-        if (!(await Store.save("fees", fee ? "Iuran diperbarui." : "Iuran ditambahkan."))) return false;
+        const data = { memberEmail: d.memberEmail, period: d.period, amount: Number(d.amount), dueDate: d.dueDate, date: d.status === "Lunas" ? d.date || today() : d.date, status: d.status };
+        await Store.mutate("fee_save", { ...data, id: fee?.id || "", version: fee?.version }, { message: fee ? "Iuran diperbarui." : "Iuran ditambahkan." });
       },
     });
   },
@@ -152,14 +173,8 @@ Pages.finance = {
         <div class="notice">Atlet yang sudah memiliki tagihan dengan periode yang sama dilewati.</div>`,
       submit: "Buat Tagihan",
       async onSubmit(form, d) {
-        let n = 0;
-        athletes.filter(a => !d.dojang || a.contingentId === d.dojang).forEach(a => {
-          if (Store.state.fees.some(x => lc(x.memberEmail) === lc(a.email) && lc(x.period) === lc(d.period))) return;
-          Store.state.fees.push({ id: "fee-" + uid(), memberEmail: lc(a.email), period: d.period, amount: Number(d.amount), dueDate: d.dueDate, date: "", status: "Belum Lunas", paymentMethod: "", proof: "" });
-          n++;
-        });
-        if (!n) throw new Error("Tidak ada tagihan baru yang dibuat (semua atlet sudah memiliki tagihan periode ini).");
-        if (!(await Store.save("fees", `${n} tagihan iuran dibuat.`))) return false;
+        const res = await Store.mutate("fee_bulk", { period: d.period, amount: Number(d.amount), dueDate: d.dueDate, dojang: d.dojang });
+        UI.toast(`${res.created} tagihan iuran dibuat.`, "success");
       },
     });
   },
@@ -175,46 +190,49 @@ Pages.finance = {
         ${UI.field("Keterangan", `<input name="description" placeholder="Contoh: Pembelian target latihan" required>`)}
         ${UI.field("Nominal", `<input name="amount" type="number" min="1" step="any" placeholder="250000" required>`)}`,
       async onSubmit(form, d) {
-        Store.state.transactions.push({ id: "tx-" + uid(), ...d, amount: Number(d.amount) });
-        if (!(await Store.save("transactions", "Transaksi ditambahkan."))) return false;
+        await Store.mutate("transaction_save", { ...d, amount: Number(d.amount) }, { message: "Transaksi ditambahkan." });
       },
     });
   },
 
   /* ------------------------------------------------------------ coach */
   coach(root) {
-    const fees = [...Store.state.fees].sort((a, b) => (a.status === "Lunas") - (b.status === "Lunas") || String(b.dueDate).localeCompare(a.dueDate));
-    const unpaid = fees.filter(x => x.status !== "Lunas");
+    const open = Store.state.fees; // tagihan belum lunas atlet binaan
+    const feeE = feeEntry();
+    const fees = feeE.data ? feeE.data.items : [];
     root.innerHTML = `
       <div class="welcome"><h1>Keuangan Atlet Binaan</h1><p>Pantau status iuran atlet yang Anda bina dan tandai pembayaran tunai.</p></div>
       <div class="cards cards-3">
-        ${statCard("Total Tagihan", fees.length)}
-        ${statCard("Belum Lunas", unpaid.length, { tone: "red" })}
-        ${statCard("Nominal Belum Lunas", rupiah(unpaid.reduce((a, x) => a + Number(x.amount || 0), 0)), { tone: "amber" })}
+        ${statCard("Total Tagihan", feeE.data ? feeE.data.total : "…", { note: FinanceFilter.status || FinanceFilter.period ? "Sesuai filter" : "" })}
+        ${statCard("Belum Lunas", open.length, { tone: "red" })}
+        ${statCard("Nominal Belum Lunas", rupiah(open.reduce((a, x) => a + Number(x.amount || 0), 0)), { tone: "amber" })}
       </div>
       ${tableCard({
         title: "Status Iuran Atlet",
+        filters: this.feeFilters(),
         head: ["Atlet", "Periode", "Nominal", "Jatuh Tempo", "Status", "Tanggal Bayar", "Bukti", "Aksi"],
-        body: fees.length ? fees.map(x => `<tr><td><strong>${esc(Store.userName(x.memberEmail))}</strong></td><td>${esc(x.period)}</td><td>${rupiah(x.amount)}</td>
-          <td>${esc(fmtDate(x.dueDate))}</td><td>${badge(x.status)}</td><td>${esc(fmtDate(x.date))}</td><td>${proofLink(x)}</td>
-          <td class="col-actions">${x.status === "Lunas" ? '<span class="muted">Sudah bayar</span>' : `<button class="btn btn-success btn-small" data-paid="${esc(x.id)}">Tandai Bayar</button>`}</td></tr>`).join("")
-          : emptyRow(8, "Belum ada data iuran atlet binaan."),
-      })}`;
+        body: remoteRows(feeE, 8, "Belum ada data iuran atlet binaan.") || fees.map(x => `<tr><td>${feeRow.member(x)}</td><td>${esc(x.period)}</td><td>${rupiah(x.amount)}</td>
+          <td>${esc(fmtDate(x.dueDate))}${feeRow.overdue(x)}</td><td>${badge(x.status)}</td><td>${esc(fmtDate(x.date))}</td><td>${proofLink(x)}</td>
+          <td class="col-actions">${x.status === "Lunas" ? '<span class="muted">Sudah bayar</span>' : `<button class="btn btn-success btn-small" data-paid="${esc(x.id)}">Tandai Bayar</button>`}</td></tr>`).join(""),
+      })}
+      ${pager(feeE.data, "fees")}`;
+    this.bindFeeFilters(root);
     $$("[data-paid]", root).forEach(b => (b.onclick = async () => {
-      const x = Store.state.fees.find(f => f.id === b.dataset.paid);
+      const x = fees.find(f => f.id === b.dataset.paid);
       if (!(await UI.confirm(`Tandai iuran ${Store.userName(x.memberEmail)} (${x.period}) sebagai Lunas? Gunakan untuk pembayaran tunai yang Anda terima.`, { ok: "Tandai Lunas", danger: false }))) return;
-      x.status = "Lunas"; x.date = today();
-      Store.save("fees", "Iuran ditandai lunas.");
+      Store.run("fee_verify", { id: x.id, decision: "paid", version: x.version }, "Iuran ditandai lunas.");
     }));
-    bindProof(root);
+    bindProof(root, fees);
   },
 
   /* ---------------------------------------------------------- athlete */
   athlete(root) {
-    const fees = [...Store.state.fees].sort((a, b) => (a.status === "Lunas") - (b.status === "Lunas") || String(b.dueDate).localeCompare(a.dueDate));
-    const unpaid = fees.filter(x => x.status === "Belum Lunas");
-    const pending = fees.filter(x => x.status === "Menunggu Verifikasi");
+    const open = Store.state.fees;
+    const unpaid = open.filter(x => x.status === "Belum Lunas");
+    const pending = open.filter(x => x.status === "Menunggu Verifikasi");
     const overdue = unpaid.filter(x => x.dueDate && x.dueDate < today());
+    const feeE = feeEntry({ status: "", period: "" });
+    const fees = feeE.data ? feeE.data.items : [];
     root.innerHTML = `
       <div class="welcome"><h1>Keuangan Saya</h1><p>Melihat tagihan iuran, status pembayaran, dan mengirim bukti pembayaran.</p></div>
       ${overdue.length ? `<div class="alert alert-danger"><b>${overdue.length} tagihan</b> sudah melewati jatuh tempo. Segera lakukan pembayaran.</div>` : ""}
@@ -226,15 +244,16 @@ Pages.finance = {
       ${tableCard({
         title: "Tagihan Iuran",
         head: ["Periode", "Nominal", "Jatuh Tempo", "Tanggal Bayar", "Status", "Aksi"],
-        body: fees.length ? fees.map(x => `<tr><td><strong>${esc(x.period)}</strong></td><td>${rupiah(x.amount)}</td>
-          <td>${esc(fmtDate(x.dueDate))}${x.status === "Belum Lunas" && x.dueDate && x.dueDate < today() ? ' <span class="badge badge-red">Lewat</span>' : ""}</td>
+        body: remoteRows(feeE, 6, "Belum ada tagihan iuran.") || fees.map(x => `<tr><td><strong>${esc(x.period)}</strong></td><td>${rupiah(x.amount)}</td>
+          <td>${esc(fmtDate(x.dueDate))}${feeRow.overdue(x)}</td>
           <td>${esc(fmtDate(x.date))}</td><td>${badge(x.status)}</td>
           <td class="col-actions">${x.status === "Belum Lunas" ? `<button class="btn btn-primary btn-small" data-pay="${esc(x.id)}">Bayar</button>`
-            : x.status === "Menunggu Verifikasi" ? proofLink(x) : '<span class="text-green">✓ Lunas</span>'}</td></tr>`).join("")
-          : emptyRow(6, "Belum ada tagihan iuran."),
-      })}`;
-    $$("[data-pay]", root).forEach(b => (b.onclick = () => this.payForm(Store.state.fees.find(f => f.id === b.dataset.pay))));
-    bindProof(root);
+            : x.status === "Menunggu Verifikasi" ? proofLink(x) : '<span class="text-green">✓ Lunas</span>'}</td></tr>`).join(""),
+      })}
+      ${pager(feeE.data, "fees")}`;
+    bindPager(root, "fees", p => { FinanceFilter.page = p; App.render(); });
+    $$("[data-pay]", root).forEach(b => (b.onclick = () => this.payForm(fees.find(f => f.id === b.dataset.pay))));
+    bindProof(root, fees);
   },
 
   payForm(fee) {
@@ -249,8 +268,7 @@ Pages.finance = {
         const fd = new FormData();
         fd.append("file", d.proof);
         const up = await Store.call("upload_proof", fd, { quiet: true });
-        Object.assign(fee, { status: "Menunggu Verifikasi", paymentMethod: d.paymentMethod, proof: up.path });
-        if (!(await Store.save("fees"))) return false;
+        await Store.mutate("fee_pay", { id: fee.id, paymentMethod: d.paymentMethod, proof: up.path });
         UI.toast("Bukti pembayaran terkirim dan menunggu verifikasi Admin.", "success", "Terkirim");
       },
     });

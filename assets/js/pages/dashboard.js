@@ -6,7 +6,7 @@ function scheduleList(list, empty, { showCoach = true } = {}) {
   return list.map(s => `<div class="list-item">
       <div class="date-chip"><b>${parseDate(s.date)?.getDate() ?? "-"}</b><span>${MONTHS[parseDate(s.date)?.getMonth()] ?? ""}</span></div>
       <div><strong>${esc(dayName(s.date))} • ${esc(s.time || "-")}</strong>
-      <small>${esc(s.type || "Latihan")} | ${esc(s.className || "Semua Member")}${showCoach ? " | " + esc(s.coach || Store.userName(s.coachEmail)) : ""}${s.contingentId ? " | " + esc(Store.dojangName(s.contingentId)) : ""}</small></div>
+      <small>${esc(s.type || "Latihan")} | ${esc(s.className || "Semua Member")}${showCoach ? " | " + esc(Store.userName(s.coachEmail)) : ""}${s.contingentId ? " | " + esc(Store.dojangName(s.contingentId)) : ""}</small></div>
     </div>`).join("");
 }
 
@@ -33,8 +33,7 @@ Pages.dashboard = {
     const active = members.filter(u => u.status === "Aktif").length;
     const pending = members.filter(u => u.status === "Pending").length;
     const waiting = s.fees.filter(f => f.status === "Menunggu Verifikasi").length;
-    const income = s.transactions.filter(t => t.type === "Pemasukan").reduce((a, t) => a + Number(t.amount || 0), 0);
-    const expense = s.transactions.filter(t => t.type === "Pengeluaran").reduce((a, t) => a + Number(t.amount || 0), 0);
+    const { income, expense } = s.finance || { income: 0, expense: 0 };
     const upcomingT = s.tournaments.filter(t => !["Selesai", "Dibatalkan"].includes(t.status)).sort((a, b) => String(a.date).localeCompare(b.date));
 
     root.innerHTML = `
@@ -105,7 +104,7 @@ Pages.dashboard = {
     const unpaid = s.fees.filter(f => f.status === "Belum Lunas");
     const rate = Store.attendanceRate(me.email);
     const coaches = Store.coachesOf(me.email).map(c => Store.userName(c));
-    const last = [...s.assessments].sort((a, b) => String(b.date).localeCompare(a.date))[0];
+    const last = s.lastAssessments[lc(me.email)];
     const status = me.status || "Aktif";
 
     root.innerHTML = `

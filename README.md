@@ -32,13 +32,16 @@ Predikat: A ≥ 90 (Sangat Baik), B ≥ 80 (Baik), C ≥ 70 (Cukup), D ≥ 60 (P
 ```
 index.html              Halaman aplikasi (SPA)
 assets/css/app.css      Tema & tampilan responsif
-assets/js/core.js       Utilitas, Store (server/demo), komponen UI (toast, modal, konfirmasi)
+assets/js/core.js       Utilitas, Store (state + perubahan per baris), Remote (data berhalaman), komponen UI
+assets/js/demo.js       Backend demo di browser (localStorage) yang meniru api.php
 assets/js/app.js        Login/daftar/pemulihan, menu per peran, routing, topbar
 assets/js/pages/*.js    Halaman: dashboard, athletes, membership (+dojang), schedule (+attendance),
                         tournament, finance, report, profile
 assets/img/logo.svg     Logo pengganti — ganti dengan logo dojang Anda
 api.php                 REST API (JSON)
-server/                 bootstrap (sesi, respons), db (PDO, migrasi, seed), rules (hak akses)
+server/bootstrap.php    Konfigurasi, sesi, respons JSON (gzip)
+server/db.php           PDO, skema tabel, migrasi otomatis, seed, validasi entitas
+server/actions.php      Aksi data per entitas + hak akses per peran
 database/schema.mysql.sql  Skema untuk dibuat manual (opsional)
 config.sample.php       Contoh konfigurasi → salin menjadi config.php
 ```
@@ -99,9 +102,42 @@ location = /config.php { deny all; }
 - Reset password mandiri lewat email + telepon tetap tersedia seperti versi asli, tetapi bisa
   dimatikan dengan `'allow_self_reset' => false` (siapa pun yang tahu email & telepon seseorang bisa memakainya).
 
+## Model data & performa
+
+Data disimpan dalam tabel-tabel ternormalisasi (`users`, `dojang`, `schedules`, `tournaments`,
+`tournament_participants`, `coach_athletes`, `fees`, `transactions`, `attendance`, `assessments`,
+`athlete_notes`) lengkap dengan index. Database versi lama (satu dokumen JSON per koleksi di tabel
+`collections`) **dipindahkan otomatis** saat api.php pertama kali dijalankan; tabel lama disimpan
+sebagai `collections_v1` untuk cadangan.
+
+- **State awal ringan.** Setelah login, browser hanya menerima data yang sering dipakai: akun, dojang,
+  jadwal 30 hari terakhir dan seterusnya, turnamen, iuran yang belum lunas, serta ringkasan yang dihitung
+  database (persentase kehadiran, raport terakhir, total keuangan). Riwayat (iuran lunas, transaksi,
+  jadwal lama, absensi, raport) dimuat per halaman saat dibuka.
+- **Simpan per baris.** Setiap aksi mengubah satu (atau sedikit) baris dan hanya mengembalikan perubahan
+  (`changes`), bukan seluruh data. Tidak ada lagi "simpan seluruh koleksi".
+- **Aman dari tumpang-tindih.** Setiap baris punya kolom `version`. Bila dua orang mengubah data yang
+  sama, simpanan kedua ditolak (HTTP 409) dan aplikasi memuat data terbaru, tidak menimpa diam-diam.
+- **Respons dikompres** (gzip) bila server belum melakukannya.
+
+Uji beban (SQLite, PHP 8, 405 akun, 1.464 jadwal, 58 ribu absensi, 9.600 iuran, 9.200 transaksi):
+state awal Admin ±240 KB (±17 KB terkompres) dalam ±80 ms; daftar berhalaman 1–20 ms.
+
 ## API ringkas
 
-Semua endpoint di `api.php?action=...` dan mengembalikan `{success, message?, ...}`.
-Lihat komentar di bagian atas `api.php` untuk daftar lengkap. Simpan data memakai
-`save_<koleksi>` dengan body `{"data": ...}`; server menggabungkan kiriman sesuai hak akses
-lalu mengembalikan `state` terbaru.
+Semua endpoint di `api.php?action=...` (POST JSON, header `X-Requested-With: GunsTaekwondo`) dan
+mengembalikan `{success, message?, ...}`. Daftar lengkap ada di komentar bagian atas `api.php`.
+
+| Kelompok | Aksi |
+|---|---|
+| Akun | `login`, `logout`, `register`, `find_account`, `reset_password`, `state`, `save_profile`, `save_member`, `delete_user`, `admin_reset_password` |
+| Dojang | `dojang_save`, `dojang_delete` |
+| Jadwal & absensi | `schedule_save` (`repeatWeeks` 1–26), `schedule_delete`, `schedules_list`, `attendance_list`, `attendance_set` |
+| Turnamen | `tournament_save`, `tournament_delete`, `participant_save`, `participant_delete` |
+| Atlet | `coach_athletes_set`, `note_save`, `assessments_list`, `assessment_save`, `assessment_delete` |
+| Keuangan | `fees_list`, `fee_save`, `fee_delete`, `fee_bulk`, `fee_pay`, `fee_verify`, `transactions_list`, `transaction_save`, `transaction_delete` |
+| File | `upload_proof` (multipart), `proof` (GET) |
+
+Aksi `*_save` membuat data baru bila `id` kosong, atau mengubahnya bila `id` diisi (sertakan
+`version` dari data yang sedang diedit). Aksi `*_list` menerima `page` dan filter, lalu mengembalikan
+`{items, total, page, pages, perPage}`.

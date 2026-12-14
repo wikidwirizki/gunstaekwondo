@@ -14,7 +14,13 @@ declare(strict_types=1);
  *   POST api.php?action=save_member           (Admin) {originalEmail?, user:{...}, password?}
  *   POST api.php?action=delete_user           (Admin) {email}
  *   POST api.php?action=admin_reset_password  (Admin) {email, password}
- *   POST api.php?action=save_<koleksi>        {data: [...]|{...}}
+ *
+ * Aksi data (POST, JSON) — lihat server/actions.php:
+ *   dojang_save/delete, schedule_save/delete, schedules_list, tournament_save/delete,
+ *   participant_save/delete, coach_athletes_set, note_save, attendance_list/set,
+ *   fee_save/delete/bulk/pay/verify, fees_list, transaction_save/delete, transactions_list,
+ *   assessments_list, assessment_save/delete
+ * Aksi ubah mengembalikan {changes: {...}}; kirim `version` saat update untuk deteksi konflik (409).
  *   POST api.php?action=upload_proof          multipart: file
  *   GET  api.php?action=proof&path=uploads/.. Menampilkan bukti pembayaran (Admin/pemilik/pelatih)
  *
@@ -23,7 +29,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/server/bootstrap.php';
 require __DIR__ . '/server/db.php';
-require __DIR__ . '/server/rules.php';
+require __DIR__ . '/server/actions.php';
 
 const ROLES = ['Admin', 'Pelatih', 'Atlet'];
 const BELTS = ['Putih', 'Kuning', 'Hijau', 'Biru', 'Merah', 'Merah Strip Hitam', 'Hitam', '-'];
@@ -46,12 +52,11 @@ try {
 
 function route(string $action): void
 {
-    if (preg_match('/^save_([a-z_]+)$/', $action, $m) && isset(COLLECTIONS[$m[1]])) {
+    $data = data_actions();
+    if (isset($data[$action])) {
         require_post();
         $me = require_login();
-        $body = body();
-        apply_collection_save($m[1], $body['data'] ?? null, $me);
-        ok(['state' => state_for($me)]);
+        ('act_' . $action)($me, body());
     }
 
     switch ($action) {
@@ -229,8 +234,7 @@ function validate_profile_fields(array $b, bool $isAthlete): array
     }
     if (array_key_exists('contingentId', $b)) {
         $cid = (string)$b['contingentId'];
-        $ids = array_column(collection_get('dojang'), 'id');
-        $out['contingentId'] = in_array($cid, $ids, true) ? $cid : '';
+        $out['contingentId'] = $cid !== '' && q('SELECT 1 FROM dojang WHERE id = ?', [$cid])->fetchColumn() ? $cid : '';
     }
     if ($isAthlete && array_key_exists('belt', $b)) {
         $out['belt'] = in_array($b['belt'], BELTS, true) ? $b['belt'] : 'Putih';
@@ -262,17 +266,17 @@ function action_save_profile(): void
         }
         $fields['password'] = $newPass;
     }
+    $renaming = $newEmail !== strtolower($me['email']);
+    if ($renaming && !filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
+        fail('Format email tidak valid.', 422);
+    }
+    if ($renaming && user_find($newEmail)) {
+        fail('Email sudah dipakai akun lain.', 409);
+    }
     user_update($me['email'], $fields);
 
-    if ($newEmail !== strtolower($me['email'])) {
-        if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
-            fail('Format email tidak valid.', 422);
-        }
-        if (user_find($newEmail)) {
-            fail('Email sudah dipakai akun lain.', 409);
-        }
+    if ($renaming) {
         user_rename_email($me['email'], $newEmail);
-        cascade_email($me['email'], $newEmail);
         $_SESSION['email'] = $newEmail;
     }
     $fresh = user_find($_SESSION['email']);
@@ -310,7 +314,7 @@ function action_save_member(): void
         }
         user_update($existing['email'], $fields);
     }
-    ok(['state' => state_for($me), 'message' => 'Data member tersimpan.']);
+    ok(['changes' => ['users' => users_all()], 'message' => 'Data member tersimpan.']);
 }
 
 function action_delete_user(): void
@@ -322,43 +326,11 @@ function action_delete_user(): void
     }
     $user = user_find($email) ?? fail('Akun tidak ditemukan.', 404);
     user_delete($user['email']);
-
-    // Bersihkan relasi pelatih–atlet.
-    $map = collection_get('coach_athletes');
-    unset($map[$email]);
-    foreach ($map as $coach => $list) {
-        $map[$coach] = array_values(array_filter((array)$list, fn($a) => lower($a) !== $email));
+    $map = new stdClass();
+    foreach (q('SELECT * FROM coach_athletes')->fetchAll() as $r) {
+        $map->{$r['coach_email']}[] = $r['athlete_email'];
     }
-    collection_put('coach_athletes', $map);
-    ok(['state' => state_for($me), 'message' => 'Akun berhasil dihapus.']);
-}
-
-/** Ganti email lama → baru di semua koleksi yang mereferensikan pengguna. */
-function cascade_email(string $old, string $new): void
-{
-    $old = lower($old);
-    $fields = ['memberEmail', 'athleteEmail', 'coachEmail', 'email'];
-    foreach (COLLECTIONS as $name => $type) {
-        $data = collection_get($name);
-        $walk = function ($v) use (&$walk, $old, $new, $fields) {
-            if (!is_array($v)) {
-                return $v;
-            }
-            $out = [];
-            foreach ($v as $k => $item) {
-                $key = (is_string($k) && lower($k) === $old) ? $new : $k;
-                if (is_string($item) && lower($item) === $old && (in_array($k, $fields, true) || is_int($k))) {
-                    $item = $new;
-                }
-                $out[$key] = $walk($item);
-            }
-            return $out;
-        };
-        $updated = $walk($data);
-        if ($updated !== $data) {
-            collection_put($name, $updated);
-        }
-    }
+    ok(['changes' => ['users' => users_all(), 'coach_athletes' => $map], 'message' => 'Akun berhasil dihapus.']);
 }
 
 /* ============================================================= upload */
@@ -399,14 +371,8 @@ function action_view_proof(): void
     }
     $allowed = $me['role'] === 'Admin';
     if (!$allowed) {
-        foreach (collection_get('fees') as $fee) {
-            if (($fee['proof'] ?? '') !== $path) {
-                continue;
-            }
-            $owner = lower($fee['memberEmail'] ?? '');
-            $allowed = $owner === lower($me['email'])
-                || ($me['role'] === 'Pelatih' && in_array($owner, coach_athletes_of($me['email']), true));
-        }
+        $owner = q('SELECT member_email FROM fees WHERE proof = ?', [$path])->fetchColumn();
+        $allowed = $owner !== false && can_view_member($me, (string)$owner);
     }
     $full = app_config()['upload_dir'] . '/' . $m[1];
     if (!$allowed || !is_file($full)) {
@@ -422,6 +388,12 @@ function action_view_proof(): void
 }
 
 /* ============================================================ helpers */
+
+function can_view_member(array $me, string $email): bool
+{
+    $scope = athlete_scope($me);
+    return $scope === null || in_array(lower($email), $scope, true);
+}
 
 function require_login(): array
 {

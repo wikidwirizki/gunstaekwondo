@@ -31,8 +31,7 @@ Pages.tournament = {
     $$("[data-del]", root).forEach(b => (b.onclick = async () => {
       const t = find(b.dataset.del);
       if (!(await UI.confirm(`Hapus turnamen ${t.name} beserta daftar pesertanya?`, { ok: "Hapus" }))) return;
-      Store.state.tournaments = Store.state.tournaments.filter(x => x.id !== t.id);
-      Store.save("tournaments", "Turnamen dihapus.");
+      Store.run("tournament_delete", { id: t.id, version: t.version }, "Turnamen dihapus.");
     }));
   },
 
@@ -47,17 +46,16 @@ Pages.tournament = {
         ${UI.field("Lokasi", `<input name="location" value="${esc(t?.location || "")}" placeholder="Kota / GOR">`)}
         ${UI.field("Keterangan", `<textarea name="description" rows="3" placeholder="Biaya pendaftaran, batas waktu, kategori yang dibuka...">${esc(t?.description || "")}</textarea>`)}`,
       async onSubmit(form, d) {
-        if (t) Object.assign(t, d);
-        else Store.state.tournaments.push({ id: "trn-" + uid(), ...d, participants: [] });
-        if (!(await Store.save("tournaments", t ? "Turnamen diperbarui." : "Turnamen ditambahkan."))) return false;
+        await Store.mutate("tournament_save", { ...d, id: t?.id || "", version: t?.version }, { message: t ? "Turnamen diperbarui." : "Turnamen ditambahkan." });
       },
     });
   },
 
   participants(id) {
-    const t = Store.state.tournaments.find(x => x.id === id);
+    // Data turnamen diambil ulang dari state setiap kali digambar (state diperbarui setelah setiap simpan).
+    const cur0 = () => Store.state.tournaments.find(x => x.id === id);
+    let t = cur0();
     if (!t) return;
-    t.participants = t.participants || [];
     let editing = -1;
 
     const modal = UI.modal({
@@ -68,6 +66,8 @@ Pages.tournament = {
 
     const draw = () => {
       const inner = $("#pInner", modal.el);
+      t = cur0() || t;
+      t.participants = t.participants || [];
       const taken = t.participants.map((p, i) => i !== editing && lc(p.email));
       const athletes = Store.athletes().filter(a => !taken.includes(lc(a.email)));
       const cur = t.participants[editing] || {};
@@ -94,13 +94,10 @@ Pages.tournament = {
       $("#pSave", inner).onclick = async () => {
         const email = $("#pAthlete", inner).value, category = $("#pCategory", inner).value.trim(), status = $("#pStatus", inner).value;
         if (!email || !category) return UI.toast("Pilih atlet dan isi kategori.", "warning");
-        const data = { email, category, status };
-        if (editing >= 0) t.participants[editing] = data; else t.participants.push(data);
-        editing = -1;
-        if (await Store.save("tournaments", "Daftar peserta diperbarui.")) {
-          const fresh = Store.state.tournaments.find(x => x.id === id);
-          if (fresh) t.participants = fresh.participants || [];
-        }
+        const old = t.participants[editing];
+        const res = await Store.run("participant_save", { tournamentId: id, email, category, status, id: old?.id || "", version: old?.version },
+          old ? "Data peserta diperbarui." : "Atlet ditambahkan ke turnamen.");
+        if (res) editing = -1;
         draw();
       };
       const cancel = $("#pCancel", inner);
@@ -109,15 +106,11 @@ Pages.tournament = {
       $$("[data-pdel]", inner).forEach(b => (b.onclick = async () => {
         const p = t.participants[Number(b.dataset.pdel)];
         if (!(await UI.confirm(`Hapus ${Store.userName(p.email)} dari turnamen ini?`, { ok: "Hapus" }))) return;
-        t.participants.splice(Number(b.dataset.pdel), 1);
         editing = -1;
-        await Store.save("tournaments", "Peserta dihapus.");
-        const fresh = Store.state.tournaments.find(x => x.id === id);
-        if (fresh) t.participants = fresh.participants || [];
+        await Store.run("participant_delete", { id: p.id }, "Peserta dihapus.");
         draw();
       }));
     };
-    // Simpan menimpa Store.state, jadi rujukan `t` diperbarui setelah setiap penyimpanan.
     draw();
   },
 

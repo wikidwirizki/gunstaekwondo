@@ -60,7 +60,10 @@ Pages.report = {
     const athletes = reportAthletes();
     if (!athletes.some(a => lc(a.email) === lc(ReportFilter.athlete))) ReportFilter.athlete = athletes[0] ? lc(athletes[0].email) : "";
     const athlete = athletes.find(a => lc(a.email) === ReportFilter.athlete);
-    const all = athlete ? Store.state.assessments.filter(r => lc(r.athleteEmail) === lc(athlete.email)) : [];
+    // Raport dimuat per atlet saat dibutuhkan.
+    const entry = athlete ? Remote.load("rpt:" + lc(athlete.email), "assessments_list", { athlete: lc(athlete.email) }) : null;
+    const all = entry && entry.data ? entry.data.items : [];
+    const loading = entry && !entry.data;
     const list = all.filter(r => !ReportFilter.period || r.period === ReportFilter.period).sort((a, b) => String(b.date).localeCompare(a.date));
     const avg = all.length ? Math.round(all.reduce((x, r) => x + (Number(r.finalScore) || 0), 0) / all.length) : 0;
     const editable = canEdit && athlete && (me.role === "Admin" || Store.coachAthleteEmails().includes(lc(athlete.email)));
@@ -81,7 +84,7 @@ Pages.report = {
         <div class="filter-actions"><button class="btn btn-secondary" id="printReport" ${list.length ? "" : "disabled"}>Cetak Raport</button></div>
       </div>
       ${trendChart(all)}
-      ${list.length ? list.map(r => reportCardHTML(r, athlete, {
+      ${loading ? `<div class="card"><div class="empty-state big">${entry.error ? esc(entry.error) : '<span class="mini-spinner"></span> Memuat raport...'}</div></div>` : list.length ? list.map(r => reportCardHTML(r, athlete, {
         actions: `${editable ? `<button class="btn btn-secondary btn-small" data-edit="${esc(r.id)}">Edit</button><button class="btn btn-danger btn-small" data-del="${esc(r.id)}">Hapus</button>` : ""}
           <button class="btn btn-secondary btn-small" data-print="${esc(r.id)}">Cetak</button>`,
       })).join("") : `<div class="card"><div class="empty-state big">${athletes.length ? "Belum ada raport untuk atlet yang dipilih." : me.role === "Pelatih" ? "Belum ada atlet binaan. Pilih atlet di menu Atlet Binaan." : "Belum ada atlet."}</div></div>`}`;
@@ -92,17 +95,19 @@ Pages.report = {
     $("#printReport", root).onclick = () => this.print(list, athlete);
     const nr = $("#newReport", root);
     if (nr) nr.onclick = () => this.form(athlete);
-    const find = id => Store.state.assessments.find(r => r.id === id);
+    const find = id => all.find(r => r.id === id);
     $$("[data-edit]", root).forEach(b => (b.onclick = () => this.form(athlete, find(b.dataset.edit))));
     $$("[data-print]", root).forEach(b => (b.onclick = () => this.print([find(b.dataset.print)], athlete)));
     $$("[data-del]", root).forEach(b => (b.onclick = async () => {
       if (!(await UI.confirm("Hapus raport ini?", { ok: "Hapus" }))) return;
-      Store.state.assessments = Store.state.assessments.filter(r => r.id !== b.dataset.del);
-      Store.save("assessments", "Raport dihapus.");
+      const r = find(b.dataset.del);
+      Store.run("assessment_delete", { id: r.id, version: r.version }, "Raport dihapus.");
     }));
   },
 
   form(athlete, r) {
+    const cached = Remote.cache["rpt:" + lc(athlete.email)];
+    const existing = cached && cached.data ? cached.data.items : [];
     const rate = Store.attendanceRate(athlete.email);
     const v = key => r ? (Number(r[key]) || 0) : key === "attendance" ? (rate ?? 0) : 70;
     UI.modal({
@@ -136,15 +141,14 @@ Pages.report = {
         update();
       },
       async onSubmit(form, d) {
-        const dup = Store.state.assessments.find(x => lc(x.athleteEmail) === lc(athlete.email) && x.period === d.period && String(x.date).slice(0, 4) === d.date.slice(0, 4) && x.id !== r?.id);
+        const dup = existing.find(x => lc(x.athleteEmail) === lc(athlete.email) && x.period === d.period && String(x.date).slice(0, 4) === d.date.slice(0, 4) && x.id !== r?.id);
         if (dup && !(await UI.confirm(`Sudah ada raport ${d.period} tahun ${d.date.slice(0, 4)} untuk atlet ini. Tetap simpan sebagai raport baru?`, { ok: "Tetap simpan", danger: false }))) return false;
         const data = { athleteEmail: lc(athlete.email), period: d.period, date: d.date, notes: d.notes, recommendation: d.recommendation };
         APP.aspects.forEach(([k]) => (data[k] = Math.max(0, Math.min(100, Number(d[k]) || 0))));
-        data.finalScore = finalScore(data);
-        if (r) Object.assign(r, data, { updatedAt: new Date().toISOString() });
-        else Store.state.assessments.push({ id: "rpt-" + uid(), ...data, coachName: Store.me.name, coachEmail: lc(Store.me.email), createdAt: new Date().toISOString() });
+        // Nilai akhir dihitung ulang oleh server dengan bobot yang sama.
+        await Store.mutate("assessment_save", { ...data, id: r?.id || "", version: r?.version }, { message: "Raport tersimpan." });
         ReportFilter.period = "";
-        if (!(await Store.save("assessments", "Raport tersimpan."))) return false;
+        App.render();
       },
     });
   },

@@ -1,7 +1,7 @@
 /* Jadwal latihan (semua peran) dan Kehadiran (Pelatih). */
 "use strict";
 
-const ScheduleFilter = { when: "upcoming", attSchedule: "", attDate: "" };
+const ScheduleFilter = { when: "upcoming", page: 1, attSchedule: "", attDate: "" };
 
 function scheduleParticipants(s) {
   const pool = Store.me.role === "Pelatih" ? Store.myAthletes() : Store.athletes();
@@ -12,11 +12,16 @@ Pages.schedule = {
   render(root) {
     const me = Store.me;
     const role = me.role;
-    const t = today();
-    let list = Store.schedulesFor(me);
-    if (ScheduleFilter.when === "upcoming") list = list.filter(s => (s.date || "") >= t);
-    if (ScheduleFilter.when === "past") list = list.filter(s => (s.date || "") < t);
-    list = [...list].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time) * (ScheduleFilter.when === "past" ? -1 : 1));
+    const f = ScheduleFilter;
+    // Jadwal mendatang sudah ada di state; riwayat dimuat per halaman dari server.
+    let list, remote = null;
+    if (f.when === "upcoming") {
+      const t = today();
+      list = Store.schedulesFor(me).filter(s => (s.date || "") >= t);
+    } else {
+      remote = Remote.load(`schedules:${f.when}:${f.page}`, "schedules_list", { when: f.when, page: f.page });
+      list = remote.data ? remote.data.items : [];
+    }
 
     const canEdit = role !== "Atlet";
     const head = role === "Admin" ? ["Tanggal", "Hari", "Waktu", "Kegiatan", "Pelatih", "Kelas", "Dojang", "Status", "Aksi"]
@@ -27,7 +32,7 @@ Pages.schedule = {
       const cells = [
         `<strong>${esc(fmtDate(s.date))}</strong>`, esc(dayName(s.date)), esc(s.time || "-"), esc(s.type || "Latihan Reguler"),
       ];
-      if (role !== "Pelatih") cells.push(esc(s.coach || Store.userName(s.coachEmail)));
+      if (role !== "Pelatih") cells.push(esc(Store.userName(s.coachEmail)));
       cells.push(esc(s.className || "Semua Member"), esc(s.contingentId ? Store.dojangName(s.contingentId) : "Semua Dojang"));
       if (role === "Pelatih") cells.push(`${scheduleParticipants(s).length} atlet`);
       cells.push(badge(s.status || "Terjadwal"));
@@ -45,16 +50,19 @@ Pages.schedule = {
       actions: canEdit ? `<button class="btn btn-primary" id="addSchedule">+ Tambah Jadwal</button>` : "",
       filters: UI.field("Tampilkan", `<select id="sWhen">${options([["upcoming", "Akan datang"], ["past", "Sudah lewat"], ["all", "Semua"]], ScheduleFilter.when)}</select>`),
       head,
-      body: rows || emptyRow(head.length, ScheduleFilter.when === "upcoming" ? "Belum ada jadwal yang akan datang." : "Belum ada jadwal."),
-    });
+      body: (remote && remoteRows(remote, head.length, "Belum ada jadwal.")) || rows
+        || emptyRow(head.length, "Belum ada jadwal yang akan datang."),
+    }) + (remote ? pager(remote.data, "sched") : "");
 
-    $("#sWhen", root).onchange = e => { ScheduleFilter.when = e.target.value; App.render(); };
+    $("#sWhen", root).onchange = e => { f.when = e.target.value; f.page = 1; App.render(); };
+    bindPager(root, "sched", p => { f.page = p; App.render(); });
+    const findS = id => list.find(s => s.id === id);
     if (!canEdit) return;
     $("#addSchedule", root).onclick = () => this.form();
-    $$("[data-edit]", root).forEach(b => (b.onclick = () => this.form(Store.state.schedules.find(s => s.id === b.dataset.edit))));
-    $$("[data-del]", root).forEach(b => (b.onclick = () => this.remove(b.dataset.del)));
+    $$("[data-edit]", root).forEach(b => (b.onclick = () => this.form(findS(b.dataset.edit))));
+    $$("[data-del]", root).forEach(b => (b.onclick = () => this.remove(findS(b.dataset.del))));
     $$("[data-att]", root).forEach(b => (b.onclick = () => {
-      const s = Store.state.schedules.find(x => x.id === b.dataset.att);
+      const s = findS(b.dataset.att);
       ScheduleFilter.attSchedule = s.id;
       ScheduleFilter.attDate = s.date || today();
       App.go("attendance");
@@ -82,32 +90,20 @@ Pages.schedule = {
         ${s ? "" : `<label class="check"><input type="checkbox" name="repeat" value="weekly"> Ulangi setiap minggu selama</label>
           <select name="weeks" class="inline-select">${options([2, 4, 8, 12].map(n => [n, n + " minggu"]), 4)}</select>`}`,
       async onSubmit(form, d) {
-        const coachEmail = isCoach ? lc(me.email) : d.coachEmail;
-        const coach = isCoach ? me.name : Store.userName(coachEmail);
-        const base = { type: d.type, time: d.time, coachEmail, coach, className: d.className || "Semua Member", contingentId: d.contingentId, status: d.status };
-        if (s) {
-          Object.assign(s, base, { date: d.date });
-        } else {
-          const n = d.repeat && d.repeat.length ? Number(d.weeks) : 1;
-          const start = parseDate(d.date);
-          for (let i = 0; i < n; i++) {
-            const dt = new Date(start); dt.setDate(dt.getDate() + i * 7);
-            const iso = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-            Store.state.schedules.push({ id: "sch-" + uid(), ...base, date: iso });
-          }
-        }
-        if (!(await Store.save("schedules", s ? "Jadwal diperbarui." : "Jadwal ditambahkan."))) return false;
+        const payload = {
+          id: s?.id || "", version: s?.version, type: d.type, date: d.date, time: d.time,
+          coachEmail: isCoach ? lc(me.email) : d.coachEmail, className: d.className || "Semua Member",
+          contingentId: d.contingentId, status: d.status,
+          repeatWeeks: !s && d.repeat && d.repeat.length ? Number(d.weeks) : 1,
+        };
+        await Store.mutate("schedule_save", payload, { message: s ? "Jadwal diperbarui." : "Jadwal ditambahkan." });
       },
     });
   },
 
-  async remove(id) {
+  async remove(s) {
     if (!(await UI.confirm("Hapus jadwal ini? Data kehadiran pada jadwal ini juga akan dihapus.", { ok: "Hapus" }))) return;
-    Store.state.schedules = Store.state.schedules.filter(s => s.id !== id);
-    const before = Store.state.attendance.length;
-    Store.state.attendance = Store.state.attendance.filter(a => a.scheduleId !== id);
-    await Store.save("schedules", "Jadwal dihapus.");
-    if (Store.state.attendance.length !== before) Store.save("attendance");
+    Store.run("schedule_delete", { id: s.id, version: s.version }, "Jadwal dihapus.");
   },
 };
 
@@ -123,12 +119,15 @@ Pages.attendance = {
     if (!f.attDate) f.attDate = today();
     const schedule = mine.find(s => s.id === f.attSchedule);
     const athletes = schedule ? scheduleParticipants(schedule) : [];
-    const rec = email => Store.state.attendance.find(r => r.scheduleId === f.attSchedule && r.date === f.attDate && lc(r.athleteEmail) === lc(email));
+    const entry = schedule ? this.entry() : { data: { items: [] } };
+    const items = entry.data ? entry.data.items : [];
+    const rec = email => items.find(r => lc(r.athleteEmail) === lc(email));
     const filled = athletes.filter(a => rec(a.email)).length;
 
     let body;
     if (!mine.length) body = emptyRow(6, "Belum ada jadwal. Buat jadwal latihan terlebih dahulu.");
     else if (!athletes.length) body = emptyRow(6, "Belum ada atlet binaan untuk jadwal ini.");
+    else if (!entry.data) body = remoteRows(entry, 6, "");
     else body = athletes.map(a => {
       const r = rec(a.email);
       return `<tr><td><div class="person"><span class="avatar-sm">${esc(initials(a.name))}</span><div><strong>${esc(a.name)}</strong><small>${esc(a.email)}</small></div></div></td>
@@ -165,17 +164,30 @@ Pages.attendance = {
     if (all) all.onclick = () => this.set(athletes.filter(a => !rec(a.email)).map(a => a.email), "Hadir");
   },
 
-  set(emails, status) {
+  /** Absensi jadwal + tanggal terpilih (dimuat dari server, disimpan di cache). */
+  entry() {
+    const f = ScheduleFilter;
+    return Remote.load(`att:${f.attSchedule}:${f.attDate}`, "attendance_list", { scheduleId: f.attSchedule, date: f.attDate });
+  },
+
+  async set(emails, status) {
     if (!emails.length) return UI.toast("Semua atlet sudah diabsen.", "info");
     const f = ScheduleFilter;
-    const list = Store.state.attendance;
-    emails.forEach(email => {
-      const r = list.find(x => x.scheduleId === f.attSchedule && x.date === f.attDate && lc(x.athleteEmail) === lc(email));
-      const data = { scheduleId: f.attSchedule, athleteEmail: lc(email), date: f.attDate, status, updatedAt: new Date().toISOString(), by: Store.me.email };
-      if (r) Object.assign(r, data);
-      else list.push({ id: "att-" + uid(), ...data });
-    });
+    const entry = this.entry();
+    if (!entry.data) return;
+    // Tampilkan langsung (optimistis), lalu simpan ke server.
+    const prev = entry.data.items;
+    const next = prev.filter(r => !emails.map(lc).includes(lc(r.athleteEmail)));
+    emails.forEach(e => next.push({ ...(prev.find(r => lc(r.athleteEmail) === lc(e)) || {}), athleteEmail: lc(e), status, updatedAt: new Date().toISOString() }));
+    entry.data = { items: next };
     App.render();
-    Store.save("attendance");
+    try {
+      const res = await Store.call("attendance_set", { scheduleId: f.attSchedule, date: f.attDate, entries: emails.map(email => ({ email, status })) }, { loading: false });
+      const saved = res.items || [];
+      entry.data = { items: next.filter(r => !saved.some(x => x.athleteEmail === r.athleteEmail)).concat(saved) };
+    } catch {
+      entry.data = { items: prev };
+    }
+    App.render();
   },
 };

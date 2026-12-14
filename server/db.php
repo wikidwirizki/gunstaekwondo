@@ -2,25 +2,121 @@
 declare(strict_types=1);
 
 /**
- * Lapisan database: koneksi PDO, migrasi otomatis, dan akses koleksi.
+ * Lapisan database: koneksi PDO, skema (tabel per jenis data), migrasi, seed,
+ * dan pemetaan baris ⇄ JSON API.
  *
- * Akun pengguna disimpan di tabel `users` (password di-hash).
- * Data lain (dojang, jadwal, turnamen, iuran, ...) disimpan sebagai dokumen JSON
- * per koleksi di tabel `collections`. Ini mengikuti pola aplikasi asli yang
- * menyimpan seluruh larik per jenis data (save_schedules, save_fees, ...).
+ * Setiap tabel data punya kolom `version`. Update wajib menyertakan versi yang
+ * terakhir dilihat klien; bila baris sudah diubah orang lain, update ditolak (409)
+ * sehingga dua admin yang mengedit bersamaan tidak saling menimpa.
  */
 
-const COLLECTIONS = [
-    'dojang'         => 'array',
-    'schedules'      => 'array',
-    'tournaments'    => 'array',
-    'coach_athletes' => 'object',
-    'fees'           => 'array',
-    'transactions'   => 'array',
-    'attendance'     => 'array',
-    'assessments'    => 'array',
-    'athlete_notes'  => 'object',
-];
+const SCHEMA_VERSION = 2;
+
+const SCHEDULE_TYPES     = ['Latihan Reguler', 'Latihan Gabungan', 'UKT', 'TC (Training Center)', 'Pertandingan'];
+const SCHEDULE_STATUS    = ['Terjadwal', 'Selesai', 'Dibatalkan'];
+const TOURNAMENT_STATUS  = ['Pendaftaran', 'Persiapan', 'Berlangsung', 'Selesai', 'Dibatalkan'];
+const PARTICIPANT_STATUS = ['Terdaftar', 'Persiapan', 'Hadir', 'Menang', 'Kalah', 'Tidak Hadir'];
+const ATTENDANCE_STATUS  = ['Hadir', 'Izin', 'Sakit', 'Alpa'];
+const FEE_STATUS         = ['Belum Lunas', 'Menunggu Verifikasi', 'Lunas'];
+const TX_TYPES           = ['Pemasukan', 'Pengeluaran'];
+const TX_CATEGORIES      = ['Iuran Member', 'Pendaftaran Member', 'Kegiatan', 'Sponsor', 'Operasional Dojang',
+                            'Perlengkapan Latihan', 'Turnamen', 'Transportasi', 'Lainnya'];
+const PERIODS            = ['Semester 1', 'Semester 2', 'Triwulan 1', 'Triwulan 2', 'Triwulan 3', 'Triwulan 4'];
+const ASPECTS            = ['technique' => 20, 'physical' => 20, 'tactical' => 15, 'discipline' => 15,
+                            'attendance' => 10, 'mental' => 10, 'development' => 10];
+
+/**
+ * Spesifikasi entitas: nama JSON => [kolom, tipe, opsi].
+ * Tipe: str (maks n), text, int, date, email, enum (daftar), nstr (string atau NULL).
+ */
+function entities(): array
+{
+    static $e = null;
+    if ($e !== null) {
+        return $e;
+    }
+    $aspects = [];
+    foreach (array_keys(ASPECTS) as $a) {
+        $aspects[$a] = [$a, 'int', ['min' => 0, 'max' => 100, 'default' => 0]];
+    }
+    $e = [
+        'dojang' => ['table' => 'dojang', 'fields' => [
+            'name'        => ['name', 'str', ['max' => 120, 'required' => true]],
+            'region'      => ['region', 'str', ['max' => 120]],
+            'description' => ['description', 'text', ['max' => 1000]],
+        ]],
+        'schedules' => ['table' => 'schedules', 'fields' => [
+            'type'         => ['type', 'enum', ['list' => SCHEDULE_TYPES]],
+            'date'         => ['date', 'date', ['required' => true]],
+            'time'         => ['time', 'str', ['max' => 40, 'required' => true]],
+            'coachEmail'   => ['coach_email', 'email', ['required' => true]],
+            'className'    => ['class_name', 'str', ['max' => 80, 'default' => 'Semua Member']],
+            'contingentId' => ['contingent_id', 'str', ['max' => 64]],
+            'status'       => ['status', 'enum', ['list' => SCHEDULE_STATUS]],
+        ]],
+        'tournaments' => ['table' => 'tournaments', 'fields' => [
+            'name'        => ['name', 'str', ['max' => 160, 'required' => true]],
+            'date'        => ['date', 'date', ['required' => true]],
+            'location'    => ['location', 'str', ['max' => 160]],
+            'status'      => ['status', 'enum', ['list' => TOURNAMENT_STATUS]],
+            'description' => ['description', 'text', ['max' => 1000]],
+        ]],
+        'participants' => ['table' => 'tournament_participants', 'fields' => [
+            'tournamentId' => ['tournament_id', 'str', ['max' => 64, 'required' => true]],
+            'email'        => ['athlete_email', 'email', ['required' => true]],
+            'category'     => ['category', 'str', ['max' => 120, 'required' => true]],
+            'status'       => ['status', 'enum', ['list' => PARTICIPANT_STATUS]],
+        ]],
+        'fees' => ['table' => 'fees', 'fields' => [
+            'memberEmail'   => ['member_email', 'email', ['required' => true]],
+            'period'        => ['period', 'str', ['max' => 60, 'required' => true]],
+            'amount'        => ['amount', 'int', ['min' => 0, 'max' => 1000000000, 'required' => true]],
+            'dueDate'       => ['due_date', 'date', []],
+            'date'          => ['paid_date', 'date', []],
+            'status'        => ['status', 'enum', ['list' => FEE_STATUS]],
+            'paymentMethod' => ['payment_method', 'str', ['max' => 30]],
+            'proof'         => ['proof', 'str', ['max' => 200]],
+            'submittedAt'   => ['submitted_at', 'str', ['max' => 32]],
+            'verifiedBy'    => ['verified_by', 'str', ['max' => 190]],
+        ]],
+        'transactions' => ['table' => 'transactions', 'fields' => [
+            'date'        => ['date', 'date', ['required' => true]],
+            'type'        => ['type', 'enum', ['list' => TX_TYPES]],
+            'category'    => ['category', 'enum', ['list' => TX_CATEGORIES, 'default' => 'Lainnya']],
+            'description' => ['description', 'str', ['max' => 255, 'required' => true]],
+            'amount'      => ['amount', 'int', ['min' => 1, 'max' => 100000000000, 'required' => true]],
+            'memberEmail' => ['member_email', 'str', ['max' => 190]],
+            'feeId'       => ['fee_id', 'nstr', ['max' => 64]],
+        ]],
+        'attendance' => ['table' => 'attendance', 'fields' => [
+            'scheduleId'   => ['schedule_id', 'str', ['max' => 64, 'required' => true]],
+            'athleteEmail' => ['athlete_email', 'email', ['required' => true]],
+            'date'         => ['date', 'date', ['required' => true]],
+            'status'       => ['status', 'enum', ['list' => ATTENDANCE_STATUS]],
+            'updatedBy'    => ['updated_by', 'str', ['max' => 190]],
+        ]],
+        'assessments' => ['table' => 'assessments', 'fields' => [
+            'athleteEmail'   => ['athlete_email', 'email', ['required' => true]],
+            'period'         => ['period', 'enum', ['list' => PERIODS]],
+            'date'           => ['date', 'date', ['required' => true]],
+        ] + $aspects + [
+            'finalScore'     => ['final_score', 'int', ['min' => 0, 'max' => 100, 'default' => 0]],
+            'notes'          => ['notes', 'text', ['max' => 3000, 'required' => true]],
+            'recommendation' => ['recommendation', 'text', ['max' => 3000]],
+            'coachName'      => ['coach_name', 'str', ['max' => 190]],
+            'coachEmail'     => ['coach_email', 'str', ['max' => 190]],
+        ]],
+        'notes' => ['table' => 'athlete_notes', 'fields' => [
+            'category'  => ['category', 'str', ['max' => 120]],
+            'target'    => ['target', 'str', ['max' => 200]],
+            'note'      => ['note', 'text', ['max' => 3000]],
+            'by'        => ['updated_by', 'str', ['max' => 190]],
+        ]],
+    ];
+    return $e;
+}
+
+/* ============================================================ connection */
 
 function db(): PDO
 {
@@ -40,115 +136,491 @@ function db(): PDO
         PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES   => false,
+        PDO::ATTR_STRINGIFY_FETCHES  => false,
     ]);
-    if (db_driver($pdo) === 'sqlite') {
+    if (is_sqlite()) {
         $pdo->exec('PRAGMA journal_mode = WAL');
-        $pdo->exec('PRAGMA foreign_keys = ON');
+        $pdo->exec('PRAGMA synchronous = NORMAL');
+        $pdo->exec('PRAGMA busy_timeout = 5000');
     }
     migrate($pdo);
     return $pdo;
 }
 
-function db_driver(PDO $pdo): string
+function is_sqlite(?PDO $pdo = null): bool
 {
-    return (string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    static $driver = null;
+    if ($pdo) {
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    }
+    if ($driver === null) {
+        $driver = str_starts_with(app_config()['db_dsn'], 'sqlite:') ? 'sqlite' : 'mysql';
+    }
+    return $driver === 'sqlite';
+}
+
+/** Jalankan fungsi di dalam transaksi database. */
+function tx(callable $fn)
+{
+    $pdo = db();
+    if ($pdo->inTransaction()) {
+        return $fn();
+    }
+    $pdo->beginTransaction();
+    try {
+        $result = $fn();
+        $pdo->commit();
+        return $result;
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}
+
+function q(string $sql, array $params = []): PDOStatement
+{
+    $stmt = db()->prepare($sql);
+    $stmt->execute(array_values($params));
+    return $stmt;
+}
+
+function now(): string
+{
+    return gmdate('c');
+}
+
+function new_id(string $prefix = ''): string
+{
+    return $prefix . bin2hex(random_bytes(8));
+}
+
+/* =============================================================== schema */
+
+/**
+ * Definisi tabel: kolom => tipe SQL, plus index. Ditulis agar jalan di SQLite & MySQL.
+ */
+function schema(): array
+{
+    $id = 'VARCHAR(64) NOT NULL PRIMARY KEY';
+    $email = 'VARCHAR(190) NOT NULL';
+    $common = ['version' => 'INTEGER NOT NULL', 'updated_at' => 'VARCHAR(32) NOT NULL'];
+    return [
+        'meta' => ['cols' => ['name' => 'VARCHAR(64) NOT NULL PRIMARY KEY', 'value' => 'VARCHAR(255) NOT NULL']],
+        'users' => ['cols' => [
+            'email' => 'VARCHAR(190) NOT NULL PRIMARY KEY', 'password_hash' => 'VARCHAR(255) NOT NULL',
+            'name' => 'VARCHAR(190) NOT NULL', 'role' => 'VARCHAR(20) NOT NULL', 'phone' => 'VARCHAR(40) NOT NULL',
+            'belt' => 'VARCHAR(40) NOT NULL', 'contingent_id' => 'VARCHAR(64) NOT NULL', 'status' => 'VARCHAR(20) NOT NULL',
+            'height' => 'VARCHAR(10) NOT NULL', 'weight' => 'VARCHAR(10) NOT NULL',
+            'created_at' => 'VARCHAR(32) NOT NULL', 'updated_at' => 'VARCHAR(32) NOT NULL',
+        ], 'index' => ['role' => ['role']]],
+        'login_attempts' => ['cols' => [
+            'id' => 'VARCHAR(64) NOT NULL PRIMARY KEY', 'attempts' => 'INTEGER NOT NULL', 'locked_til' => 'INTEGER NOT NULL',
+        ]],
+        'dojang' => ['cols' => ['id' => $id, 'name' => 'VARCHAR(120) NOT NULL', 'region' => 'VARCHAR(120) NOT NULL',
+            'description' => 'TEXT NOT NULL'] + $common],
+        'schedules' => ['cols' => ['id' => $id, 'type' => 'VARCHAR(40) NOT NULL', 'date' => 'VARCHAR(10) NOT NULL',
+            'time' => 'VARCHAR(40) NOT NULL', 'coach_email' => $email, 'class_name' => 'VARCHAR(80) NOT NULL',
+            'contingent_id' => 'VARCHAR(64) NOT NULL', 'status' => 'VARCHAR(20) NOT NULL'] + $common,
+            'index' => ['date' => ['date'], 'coach' => ['coach_email', 'date']]],
+        'tournaments' => ['cols' => ['id' => $id, 'name' => 'VARCHAR(160) NOT NULL', 'date' => 'VARCHAR(10) NOT NULL',
+            'location' => 'VARCHAR(160) NOT NULL', 'status' => 'VARCHAR(20) NOT NULL', 'description' => 'TEXT NOT NULL'] + $common,
+            'index' => ['date' => ['date']]],
+        'tournament_participants' => ['cols' => ['id' => $id, 'tournament_id' => 'VARCHAR(64) NOT NULL', 'athlete_email' => $email,
+            'category' => 'VARCHAR(120) NOT NULL', 'status' => 'VARCHAR(20) NOT NULL'] + $common,
+            'unique' => [['tournament_id', 'athlete_email']], 'index' => ['athlete' => ['athlete_email']]],
+        'coach_athletes' => ['cols' => ['coach_email' => $email, 'athlete_email' => $email],
+            'pk' => ['coach_email', 'athlete_email'], 'index' => ['athlete' => ['athlete_email']]],
+        'fees' => ['cols' => ['id' => $id, 'member_email' => $email, 'period' => 'VARCHAR(60) NOT NULL', 'amount' => 'BIGINT NOT NULL',
+            'due_date' => 'VARCHAR(10) NOT NULL', 'paid_date' => 'VARCHAR(10) NOT NULL', 'status' => 'VARCHAR(30) NOT NULL',
+            'payment_method' => 'VARCHAR(30) NOT NULL', 'proof' => 'VARCHAR(200) NOT NULL', 'submitted_at' => 'VARCHAR(32) NOT NULL',
+            'verified_by' => 'VARCHAR(190) NOT NULL'] + $common,
+            'index' => ['member' => ['member_email', 'status'], 'status' => ['status', 'due_date']]],
+        'transactions' => ['cols' => ['id' => $id, 'date' => 'VARCHAR(10) NOT NULL', 'type' => 'VARCHAR(20) NOT NULL',
+            'category' => 'VARCHAR(40) NOT NULL', 'description' => 'VARCHAR(255) NOT NULL', 'amount' => 'BIGINT NOT NULL',
+            'member_email' => 'VARCHAR(190) NOT NULL', 'fee_id' => 'VARCHAR(64) NULL'] + $common,
+            'unique' => [['fee_id']], 'index' => ['date' => ['date'], 'type' => ['type', 'date']]],
+        'attendance' => ['cols' => ['id' => $id, 'schedule_id' => 'VARCHAR(64) NOT NULL', 'athlete_email' => $email,
+            'date' => 'VARCHAR(10) NOT NULL', 'status' => 'VARCHAR(10) NOT NULL', 'updated_by' => 'VARCHAR(190) NOT NULL'] + $common,
+            'unique' => [['schedule_id', 'date', 'athlete_email']], 'index' => ['athlete' => ['athlete_email', 'date']]],
+        'assessments' => ['cols' => ['id' => $id, 'athlete_email' => $email, 'period' => 'VARCHAR(20) NOT NULL',
+            'date' => 'VARCHAR(10) NOT NULL']
+            + array_fill_keys(array_keys(ASPECTS), 'INTEGER NOT NULL')
+            + ['final_score' => 'INTEGER NOT NULL', 'notes' => 'TEXT NOT NULL', 'recommendation' => 'TEXT NOT NULL',
+               'coach_name' => 'VARCHAR(190) NOT NULL', 'coach_email' => 'VARCHAR(190) NOT NULL'] + $common,
+            'index' => ['athlete' => ['athlete_email', 'date']]],
+        'athlete_notes' => ['cols' => ['id' => 'VARCHAR(190) NOT NULL PRIMARY KEY', 'category' => 'VARCHAR(120) NOT NULL',
+            'target' => 'VARCHAR(200) NOT NULL', 'note' => 'TEXT NOT NULL', 'updated_by' => 'VARCHAR(190) NOT NULL'] + $common],
+    ];
 }
 
 function migrate(PDO $pdo): void
 {
-    $mysql = db_driver($pdo) === 'mysql';
-    $text  = $mysql ? 'LONGTEXT' : 'TEXT';
-    $tail  = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+    is_sqlite($pdo);
+    $mysql = !is_sqlite();
+    $tables = schema();
 
-    $pdo->exec("CREATE TABLE IF NOT EXISTS users (
-        email         VARCHAR(190) NOT NULL PRIMARY KEY,
-        password_hash VARCHAR(255) NOT NULL,
-        name          VARCHAR(190) NOT NULL,
-        role          VARCHAR(20)  NOT NULL,
-        phone         VARCHAR(40)  NOT NULL DEFAULT '',
-        belt          VARCHAR(40)  NOT NULL DEFAULT 'Putih',
-        contingent_id VARCHAR(64)  NOT NULL DEFAULT '',
-        status        VARCHAR(20)  NOT NULL DEFAULT 'Aktif',
-        height        VARCHAR(10)  NOT NULL DEFAULT '',
-        weight        VARCHAR(10)  NOT NULL DEFAULT '',
-        created_at    VARCHAR(32)  NOT NULL DEFAULT '',
-        updated_at    VARCHAR(32)  NOT NULL DEFAULT ''
-    )$tail");
+    $hasMeta = (bool)($mysql
+        ? $pdo->query("SHOW TABLES LIKE 'meta'")->fetchColumn()
+        : $pdo->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'")->fetchColumn());
+    if ($hasMeta) {
+        $v = $pdo->query("SELECT value FROM meta WHERE name = 'schema_version'")->fetchColumn();
+        if ((int)$v >= SCHEMA_VERSION) {
+            return;
+        }
+    }
 
-    $pdo->exec("CREATE TABLE IF NOT EXISTS collections (
-        name       VARCHAR(64) NOT NULL PRIMARY KEY,
-        data       $text       NOT NULL,
-        updated_at VARCHAR(32) NOT NULL DEFAULT ''
-    )$tail");
+    foreach ($tables as $name => $t) {
+        $cols = [];
+        foreach ($t['cols'] as $col => $type) {
+            $cols[] = "$col $type";
+        }
+        if (!empty($t['pk'])) {
+            $cols[] = 'PRIMARY KEY (' . implode(', ', $t['pk']) . ')';
+        }
+        foreach ($t['unique'] ?? [] as $i => $u) {
+            $cols[] = "CONSTRAINT uq_{$name}_$i UNIQUE (" . implode(', ', $u) . ')';
+        }
+        if ($mysql) {
+            foreach ($t['index'] ?? [] as $idx => $icols) {
+                $cols[] = "KEY ix_{$name}_$idx (" . implode(', ', $icols) . ')';
+            }
+        }
+        $sql = "CREATE TABLE IF NOT EXISTS $name (\n  " . implode(",\n  ", $cols) . "\n)";
+        if ($mysql) {
+            $sql .= ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4';
+        }
+        $pdo->exec($sql);
+        if (!$mysql) {
+            foreach ($t['index'] ?? [] as $idx => $icols) {
+                $pdo->exec("CREATE INDEX IF NOT EXISTS ix_{$name}_$idx ON $name (" . implode(', ', $icols) . ')');
+            }
+        }
+    }
 
-    $pdo->exec("CREATE TABLE IF NOT EXISTS login_attempts (
-        id         VARCHAR(190) NOT NULL PRIMARY KEY,
-        attempts   INTEGER      NOT NULL DEFAULT 0,
-        locked_til INTEGER      NOT NULL DEFAULT 0
-    )$tail");
-
+    // Tabel lama (versi 1) bisa memiliki kolom bawaan; pastikan nilai default terisi.
+    import_legacy_collections($pdo, $mysql);
     seed($pdo);
+
+    $pdo->prepare('DELETE FROM meta WHERE name = ?')->execute(['schema_version']);
+    $pdo->prepare('INSERT INTO meta (name, value) VALUES (?, ?)')->execute(['schema_version', (string)SCHEMA_VERSION]);
+}
+
+/**
+ * Pindahkan data dari versi pertama (tabel `collections` berisi JSON) ke tabel baru.
+ * Tabel lama dibiarkan sebagai cadangan dengan nama collections_v1.
+ */
+function import_legacy_collections(PDO $pdo, bool $mysql): void
+{
+    $exists = $mysql
+        ? $pdo->query("SHOW TABLES LIKE 'collections'")->fetchColumn()
+        : $pdo->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='collections'")->fetchColumn();
+    if (!$exists) {
+        return;
+    }
+    $data = [];
+    foreach ($pdo->query('SELECT name, data FROM collections')->fetchAll() as $r) {
+        $data[$r['name']] = json_decode((string)$r['data'], true) ?: [];
+    }
+    $now = now();
+    $ins = function (string $table, array $row) use ($pdo, $now) {
+        $row += ['version' => 1, 'updated_at' => $now];
+        $cols = array_keys($row);
+        $sql = "INSERT INTO $table (" . implode(',', $cols) . ') VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')';
+        try {
+            $pdo->prepare($sql)->execute(array_values($row));
+        } catch (PDOException $e) {
+            error_log('[gt] migrasi dilewati untuk ' . $table . ': ' . $e->getMessage());
+        }
+    };
+    $s = fn($v, $max = 255) => mb_substr(trim((string)($v ?? '')), 0, $max);
+    $l = fn($v) => strtolower(trim((string)($v ?? '')));
+    $d = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$v) ? (string)$v : '';
+
+    foreach ($data['dojang'] ?? [] as $x) {
+        $ins('dojang', ['id' => $s($x['id'] ?? new_id(), 64), 'name' => $s($x['name'] ?? '-', 120), 'region' => $s($x['region'] ?? '', 120), 'description' => $s($x['description'] ?? '', 1000)]);
+    }
+    foreach ($data['schedules'] ?? [] as $x) {
+        $ins('schedules', ['id' => $s($x['id'] ?? new_id(), 64), 'type' => $s($x['type'] ?? 'Latihan Reguler', 40), 'date' => $d($x['date'] ?? ''),
+            'time' => $s($x['time'] ?? '', 40), 'coach_email' => $l($x['coachEmail'] ?? ''), 'class_name' => $s($x['className'] ?? 'Semua Member', 80),
+            'contingent_id' => $s($x['contingentId'] ?? '', 64), 'status' => $s($x['status'] ?? 'Terjadwal', 20)]);
+    }
+    foreach ($data['tournaments'] ?? [] as $x) {
+        $tid = $s($x['id'] ?? new_id(), 64);
+        $ins('tournaments', ['id' => $tid, 'name' => $s($x['name'] ?? '-', 160), 'date' => $d($x['date'] ?? ''), 'location' => $s($x['location'] ?? '', 160),
+            'status' => $s($x['status'] ?? 'Pendaftaran', 20), 'description' => $s($x['description'] ?? '', 1000)]);
+        foreach ($x['participants'] ?? [] as $p) {
+            $ins('tournament_participants', ['id' => new_id(), 'tournament_id' => $tid, 'athlete_email' => $l($p['email'] ?? ''),
+                'category' => $s($p['category'] ?? '', 120), 'status' => $s($p['status'] ?? 'Terdaftar', 20)]);
+        }
+    }
+    foreach ($data['coach_athletes'] ?? [] as $coach => $list) {
+        foreach ((array)$list as $a) {
+            try {
+                $pdo->prepare('INSERT INTO coach_athletes (coach_email, athlete_email) VALUES (?, ?)')->execute([$l($coach), $l($a)]);
+            } catch (PDOException) { /* duplikat */ }
+        }
+    }
+    foreach ($data['fees'] ?? [] as $x) {
+        $ins('fees', ['id' => $s($x['id'] ?? new_id(), 64), 'member_email' => $l($x['memberEmail'] ?? ''), 'period' => $s($x['period'] ?? '', 60),
+            'amount' => (int)($x['amount'] ?? 0), 'due_date' => $d($x['dueDate'] ?? ''), 'paid_date' => $d($x['date'] ?? ''),
+            'status' => $s($x['status'] ?? 'Belum Lunas', 30), 'payment_method' => $s($x['paymentMethod'] ?? '', 30), 'proof' => $s($x['proof'] ?? '', 200),
+            'submitted_at' => $s($x['submittedAt'] ?? '', 32), 'verified_by' => $s($x['verifiedBy'] ?? '', 190)]);
+    }
+    foreach ($data['transactions'] ?? [] as $x) {
+        $ins('transactions', ['id' => $s($x['id'] ?? new_id(), 64), 'date' => $d($x['date'] ?? ''), 'type' => $s($x['type'] ?? 'Pemasukan', 20),
+            'category' => $s($x['category'] ?? 'Lainnya', 40), 'description' => $s($x['description'] ?? '', 255), 'amount' => (int)($x['amount'] ?? 0),
+            'member_email' => $l($x['memberEmail'] ?? ''), 'fee_id' => !empty($x['feeId']) ? $s($x['feeId'], 64) : null]);
+    }
+    foreach ($data['attendance'] ?? [] as $x) {
+        $ins('attendance', ['id' => $s($x['id'] ?? new_id(), 64), 'schedule_id' => $s($x['scheduleId'] ?? '', 64), 'athlete_email' => $l($x['athleteEmail'] ?? ''),
+            'date' => $d($x['date'] ?? ''), 'status' => $s($x['status'] ?? 'Hadir', 10), 'updated_by' => $s($x['by'] ?? '', 190)]);
+    }
+    foreach ($data['assessments'] ?? [] as $x) {
+        $row = ['id' => $s($x['id'] ?? new_id(), 64), 'athlete_email' => $l($x['athleteEmail'] ?? ''), 'period' => $s($x['period'] ?? 'Semester 1', 20), 'date' => $d($x['date'] ?? '')];
+        foreach (array_keys(ASPECTS) as $a) {
+            $row[$a] = (int)($x[$a] ?? 0);
+        }
+        $row += ['final_score' => (int)($x['finalScore'] ?? 0), 'notes' => $s($x['notes'] ?? '', 3000), 'recommendation' => $s($x['recommendation'] ?? '', 3000),
+            'coach_name' => $s($x['coachName'] ?? '', 190), 'coach_email' => $l($x['coachEmail'] ?? '')];
+        $ins('assessments', $row);
+    }
+    foreach ($data['athlete_notes'] ?? [] as $email => $n) {
+        $ins('athlete_notes', ['id' => $l($email), 'category' => $s($n['category'] ?? '', 120), 'target' => $s($n['target'] ?? '', 200),
+            'note' => $s($n['note'] ?? '', 3000), 'updated_by' => $s($n['by'] ?? '', 190)]);
+    }
+    $pdo->exec($mysql ? 'RENAME TABLE collections TO collections_v1' : 'ALTER TABLE collections RENAME TO collections_v1');
 }
 
 function seed(PDO $pdo): void
 {
-    $count = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
-    if ($count > 0) {
+    if ((int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() > 0) {
         return;
     }
-    $now = gmdate('c');
-    $cfg = app_config();
-
-    if (empty($cfg['seed_demo_accounts'])) {
-        // Tetap butuh satu Admin agar sistem bisa dipakai.
-        $users = [['admin@guns-taekwondo.com', 'admin123', 'Administrator', 'Admin', '-', '-', '']];
-    } else {
-        $users = [
-            ['admin@guns-taekwondo.com', 'admin123', 'Administrator', 'Admin', '-', '-', ''],
-            ['pelatih@guns-taekwondo.com', 'pelatih123', 'Coach Gun', 'Pelatih', '-', '-', 'contingent-1'],
-            ['atlet@guns-taekwondo.com', 'atlet123', 'Andi Saputra', 'Atlet', '08xxxxxxxxxx', 'Merah', 'contingent-1'],
-        ];
+    $now = now();
+    $demo = !empty(app_config()['seed_demo_accounts']);
+    $users = [['admin@guns-taekwondo.com', 'admin123', 'Administrator', 'Admin', '-', '-', '']];
+    if ($demo) {
+        $users[] = ['pelatih@guns-taekwondo.com', 'pelatih123', 'Coach Gun', 'Pelatih', '-', '-', 'contingent-1'];
+        $users[] = ['atlet@guns-taekwondo.com', 'atlet123', 'Andi Saputra', 'Atlet', '08xxxxxxxxxx', 'Merah', 'contingent-1'];
     }
-    $stmt = $pdo->prepare('INSERT INTO users (email,password_hash,name,role,phone,belt,contingent_id,status,created_at,updated_at)
-                           VALUES (?,?,?,?,?,?,?,?,?,?)');
+    $stmt = $pdo->prepare('INSERT INTO users (email,password_hash,name,role,phone,belt,contingent_id,status,height,weight,created_at,updated_at)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
     foreach ($users as [$email, $pass, $name, $role, $phone, $belt, $cid]) {
-        $stmt->execute([$email, password_hash($pass, PASSWORD_DEFAULT), $name, $role, $phone, $belt, $cid, 'Aktif', $now, $now]);
+        $stmt->execute([$email, password_hash($pass, PASSWORD_DEFAULT), $name, $role, $phone, $belt, $cid, 'Aktif', '', '', $now, $now]);
     }
-
-    if (collection_get('dojang') === []) {
-        collection_put('dojang', [[
-            'id' => 'contingent-1', 'name' => "Gun's Taekwondo",
-            'region' => 'Tangerang Selatan', 'description' => 'Dojang utama',
-        ]]);
+    if (!(int)$pdo->query('SELECT COUNT(*) FROM dojang')->fetchColumn()) {
+        $pdo->prepare('INSERT INTO dojang (id,name,region,description,version,updated_at) VALUES (?,?,?,?,1,?)')
+            ->execute(['contingent-1', "Gun's Taekwondo", 'Tangerang Selatan', 'Dojang utama', $now]);
     }
-    if (!empty($cfg['seed_demo_accounts']) && collection_get('coach_athletes') === []) {
-        collection_put('coach_athletes', ['pelatih@guns-taekwondo.com' => ['atlet@guns-taekwondo.com']]);
+    if ($demo) {
+        $pdo->prepare('INSERT INTO coach_athletes (coach_email, athlete_email) VALUES (?, ?)')
+            ->execute(['pelatih@guns-taekwondo.com', 'atlet@guns-taekwondo.com']);
     }
 }
 
-/* ---------------------------------------------------------------- users */
+/* ========================================================= entity mapper */
+
+/** Baris database → objek JSON (camelCase) untuk klien. */
+function row_out(string $entity, array $row): array
+{
+    $out = ['id' => (string)$row['id']];
+    foreach (entities()[$entity]['fields'] as $key => [$col, $type]) {
+        $v = $row[$col] ?? null;
+        $out[$key] = $type === 'int' ? (int)$v : ($v === null ? ($type === 'nstr' ? null : '') : (string)$v);
+    }
+    $out['version'] = (int)($row['version'] ?? 1);
+    return $out;
+}
+
+function rows_out(string $entity, array $rows): array
+{
+    return array_map(fn($r) => row_out($entity, $r), $rows);
+}
+
+/**
+ * Validasi input klien → kolom database.
+ * $partial: hanya kolom yang dikirim yang diproses (untuk update).
+ */
+function fields_in(string $entity, array $in, bool $partial = false): array
+{
+    $cols = [];
+    foreach (entities()[$entity]['fields'] as $key => [$col, $type, $opt]) {
+        if (!array_key_exists($key, $in)) {
+            if ($partial) {
+                continue;
+            }
+            if (!empty($opt['required'])) {
+                fail("Kolom $key wajib diisi.", 422);
+            }
+            $cols[$col] = match ($type) {
+                'int' => (int)($opt['default'] ?? 0),
+                'enum' => $opt['default'] ?? $opt['list'][0],
+                'nstr' => null,
+                default => (string)($opt['default'] ?? ''),
+            };
+            continue;
+        }
+        $v = $in[$key];
+        if ($v !== null && !is_scalar($v)) {
+            fail("Format $key tidak valid.", 422);
+        }
+        $s = trim((string)($v ?? ''));
+        switch ($type) {
+            case 'int':
+                if ($s === '' || !is_numeric($s)) {
+                    if (!empty($opt['required'])) {
+                        fail("$key harus berupa angka.", 422);
+                    }
+                    $s = (string)($opt['default'] ?? 0);
+                }
+                $n = (int)round((float)$s);
+                if (isset($opt['min']) && $n < $opt['min'] || isset($opt['max']) && $n > $opt['max']) {
+                    fail("Nilai $key di luar batas.", 422);
+                }
+                $cols[$col] = $n;
+                break;
+            case 'date':
+                if ($s !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $s)) {
+                    fail("Format tanggal $key tidak valid.", 422);
+                }
+                if ($s === '' && !empty($opt['required'])) {
+                    fail("Tanggal $key wajib diisi.", 422);
+                }
+                $cols[$col] = $s;
+                break;
+            case 'email':
+                $s = strtolower($s);
+                if (!filter_var($s, FILTER_VALIDATE_EMAIL)) {
+                    fail("Email pada $key tidak valid.", 422);
+                }
+                $cols[$col] = $s;
+                break;
+            case 'enum':
+                if ($s === '' && isset($opt['default'])) {
+                    $s = $opt['default'];
+                }
+                if (!in_array($s, $opt['list'], true)) {
+                    fail("Nilai $key tidak valid.", 422);
+                }
+                $cols[$col] = $s;
+                break;
+            case 'nstr':
+                $cols[$col] = $s === '' ? null : mb_substr($s, 0, $opt['max'] ?? 255);
+                break;
+            default:
+                $s = $type === 'text' ? trim(strip_tags((string)$v)) : trim(preg_replace('/\s+/u', ' ', strip_tags($s)));
+                if ($s === '' && !empty($opt['required'])) {
+                    fail("Kolom $key wajib diisi.", 422);
+                }
+                $cols[$col] = mb_substr($s, 0, $opt['max'] ?? 255);
+        }
+    }
+    return $cols;
+}
+
+function entity_find(string $entity, string $id): ?array
+{
+    $t = entities()[$entity]['table'];
+    $row = q("SELECT * FROM $t WHERE id = ?", [$id])->fetch();
+    return $row ?: null;
+}
+
+function entity_insert(string $entity, array $cols, ?string $id = null): array
+{
+    $t = entities()[$entity]['table'];
+    $cols = ['id' => $id ?? new_id()] + $cols + ['version' => 1, 'updated_at' => now()];
+    $names = array_keys($cols);
+    q("INSERT INTO $t (" . implode(',', $names) . ') VALUES (' . implode(',', array_fill(0, count($names), '?')) . ')', $cols);
+    return entity_find($entity, $cols['id']);
+}
+
+/**
+ * Update dengan pengecekan versi. $version null = tanpa pengecekan (aksi sistem).
+ */
+function entity_update(string $entity, string $id, array $cols, ?int $version): array
+{
+    $t = entities()[$entity]['table'];
+    $sets = [];
+    foreach (array_keys($cols) as $c) {
+        $sets[] = "$c = ?";
+    }
+    $sets[] = 'version = version + 1';
+    $sets[] = 'updated_at = ?';
+    $params = array_values($cols);
+    $params[] = now();
+    $params[] = $id;
+    $sql = "UPDATE $t SET " . implode(', ', $sets) . ' WHERE id = ?';
+    if ($version !== null) {
+        $sql .= ' AND version = ?';
+        $params[] = $version;
+    }
+    $n = q($sql, $params)->rowCount();
+    $row = entity_find($entity, $id);
+    if (!$row) {
+        fail('Data tidak ditemukan. Mungkin sudah dihapus.', 404);
+    }
+    if ($n === 0 && $version !== null && (int)$row['version'] !== $version) {
+        conflict();
+    }
+    return $row;
+}
+
+function entity_delete(string $entity, string $id, ?int $version = null): void
+{
+    $t = entities()[$entity]['table'];
+    $params = [$id];
+    $sql = "DELETE FROM $t WHERE id = ?";
+    if ($version !== null) {
+        $sql .= ' AND version = ?';
+        $params[] = $version;
+    }
+    if (q($sql, $params)->rowCount() === 0) {
+        if (entity_find($entity, $id)) {
+            conflict();
+        }
+    }
+}
+
+function conflict(): never
+{
+    fail('Data ini baru saja diubah oleh pengguna lain. Halaman dimuat ulang, silakan ulangi perubahan Anda.', 409);
+}
+
+/** Kueri berhalaman: mengembalikan items, total, page, pages. */
+function paged(string $entity, string $where, array $params, string $order, int $page, int $per = 25): array
+{
+    $t = entities()[$entity]['table'];
+    $total = (int)q("SELECT COUNT(*) FROM $t WHERE $where", $params)->fetchColumn();
+    $pages = max(1, (int)ceil($total / $per));
+    $page = max(1, min($page, $pages));
+    $offset = ($page - 1) * $per;
+    $rows = q("SELECT * FROM $t WHERE $where ORDER BY $order LIMIT $per OFFSET $offset", $params)->fetchAll();
+    return ['items' => rows_out($entity, $rows), 'total' => $total, 'page' => $page, 'pages' => $pages, 'perPage' => $per];
+}
+
+/** Bantu membuat "IN (?, ?, ...)" yang aman untuk daftar kosong. */
+function in_list(array $values): array
+{
+    if (!$values) {
+        return ['(NULL)', []];
+    }
+    return ['(' . implode(',', array_fill(0, count($values), '?')) . ')', array_values($values)];
+}
+
+/* ================================================================ users */
 
 function user_row_to_public(array $r): array
 {
     return [
-        'email'        => $r['email'],
-        'name'         => $r['name'],
-        'role'         => $r['role'],
-        'phone'        => $r['phone'],
-        'belt'         => $r['belt'],
-        'contingentId' => $r['contingent_id'],
-        'status'       => $r['status'],
-        'height'       => $r['height'],
-        'weight'       => $r['weight'],
-        'createdAt'    => $r['created_at'],
+        'email' => $r['email'], 'name' => $r['name'], 'role' => $r['role'], 'phone' => $r['phone'],
+        'belt' => $r['belt'], 'contingentId' => $r['contingent_id'], 'status' => $r['status'],
+        'height' => $r['height'], 'weight' => $r['weight'], 'createdAt' => $r['created_at'],
     ];
 }
 
 function user_find(string $email): ?array
 {
-    $stmt = db()->prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)');
-    $stmt->execute([trim($email)]);
-    $row = $stmt->fetch();
+    $row = q('SELECT * FROM users WHERE email = ?', [strtolower(trim($email))])->fetch();
     return $row ?: null;
 }
 
@@ -163,24 +635,20 @@ function user_find_login(string $login): ?array
         return user_find($login);
     }
     $prefix = $login . '@';
-    $stmt = db()->prepare('SELECT * FROM users WHERE LOWER(SUBSTR(email, 1, ?)) = ?');
-    $stmt->execute([strlen($prefix), $prefix]);
-    $rows = $stmt->fetchAll();
+    $rows = q('SELECT * FROM users WHERE SUBSTR(email, 1, ?) = ?', [strlen($prefix), $prefix])->fetchAll();
     return count($rows) === 1 ? $rows[0] : null;
 }
 
 function users_all(): array
 {
-    $rows = db()->query('SELECT * FROM users ORDER BY role, name')->fetchAll();
-    return array_map('user_row_to_public', $rows);
+    return array_map('user_row_to_public', q('SELECT * FROM users ORDER BY role, name')->fetchAll());
 }
 
 function user_insert(array $u, string $password): void
 {
-    $now = gmdate('c');
-    $stmt = db()->prepare('INSERT INTO users (email,password_hash,name,role,phone,belt,contingent_id,status,height,weight,created_at,updated_at)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
-    $stmt->execute([
+    $now = now();
+    q('INSERT INTO users (email,password_hash,name,role,phone,belt,contingent_id,status,height,weight,created_at,updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [
         strtolower($u['email']), password_hash($password, PASSWORD_DEFAULT), $u['name'], $u['role'],
         $u['phone'] ?? '', $u['belt'] ?? 'Putih', $u['contingentId'] ?? '', $u['status'] ?? 'Aktif',
         (string)($u['height'] ?? ''), (string)($u['weight'] ?? ''), $now, $now,
@@ -189,10 +657,8 @@ function user_insert(array $u, string $password): void
 
 function user_update(string $email, array $fields): void
 {
-    $map = [
-        'name' => 'name', 'role' => 'role', 'phone' => 'phone', 'belt' => 'belt',
-        'contingentId' => 'contingent_id', 'status' => 'status', 'height' => 'height', 'weight' => 'weight',
-    ];
+    $map = ['name' => 'name', 'role' => 'role', 'phone' => 'phone', 'belt' => 'belt',
+            'contingentId' => 'contingent_id', 'status' => 'status', 'height' => 'height', 'weight' => 'weight'];
     $sets = [];
     $vals = [];
     foreach ($map as $k => $col) {
@@ -209,68 +675,42 @@ function user_update(string $email, array $fields): void
         return;
     }
     $sets[] = 'updated_at = ?';
-    $vals[] = gmdate('c');
-    $vals[] = $email;
-    $stmt = db()->prepare('UPDATE users SET ' . implode(', ', $sets) . ' WHERE LOWER(email) = LOWER(?)');
-    $stmt->execute($vals);
+    $vals[] = now();
+    $vals[] = strtolower($email);
+    q('UPDATE users SET ' . implode(', ', $sets) . ' WHERE email = ?', $vals);
 }
 
+/** Ganti email di tabel users dan semua tabel yang merujuknya. */
 function user_rename_email(string $old, string $new): void
 {
-    $stmt = db()->prepare('UPDATE users SET email = ?, updated_at = ? WHERE LOWER(email) = LOWER(?)');
-    $stmt->execute([strtolower($new), gmdate('c'), $old]);
+    $old = strtolower($old);
+    $new = strtolower($new);
+    tx(function () use ($old, $new) {
+        q('UPDATE users SET email = ?, updated_at = ? WHERE email = ?', [$new, now(), $old]);
+        foreach ([
+            ['schedules', 'coach_email'], ['tournament_participants', 'athlete_email'], ['coach_athletes', 'coach_email'],
+            ['coach_athletes', 'athlete_email'], ['fees', 'member_email'], ['transactions', 'member_email'],
+            ['attendance', 'athlete_email'], ['assessments', 'athlete_email'], ['assessments', 'coach_email'], ['athlete_notes', 'id'],
+        ] as [$table, $col]) {
+            q("UPDATE $table SET $col = ? WHERE $col = ?", [$new, $old]);
+        }
+    });
 }
 
 function user_delete(string $email): void
 {
-    $stmt = db()->prepare('DELETE FROM users WHERE LOWER(email) = LOWER(?)');
-    $stmt->execute([$email]);
-}
-
-/* ---------------------------------------------------------- collections */
-
-function collection_get(string $name): array
-{
-    $stmt = db()->prepare('SELECT data FROM collections WHERE name = ?');
-    $stmt->execute([$name]);
-    $raw = $stmt->fetchColumn();
-    if ($raw === false) {
-        return [];
-    }
-    $data = json_decode((string)$raw, true);
-    return is_array($data) ? $data : [];
-}
-
-function collection_put(string $name, array $data): void
-{
-    if (COLLECTIONS[$name] === 'array') {
-        $data = array_values($data);
-    }
-    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if (COLLECTIONS[$name] === 'object' && $data === []) {
-        $json = '{}';
-    }
-    $pdo = db();
-    $now = gmdate('c');
-    $upd = $pdo->prepare('UPDATE collections SET data = ?, updated_at = ? WHERE name = ?');
-    $upd->execute([$json, $now, $name]);
-    if ($upd->rowCount() === 0) {
-        $exists = $pdo->prepare('SELECT 1 FROM collections WHERE name = ?');
-        $exists->execute([$name]);
-        if (!$exists->fetchColumn()) {
-            $pdo->prepare('INSERT INTO collections (name, data, updated_at) VALUES (?,?,?)')->execute([$name, $json, $now]);
-        }
-    }
+    $email = strtolower($email);
+    tx(function () use ($email) {
+        q('DELETE FROM users WHERE email = ?', [$email]);
+        q('DELETE FROM coach_athletes WHERE coach_email = ? OR athlete_email = ?', [$email, $email]);
+    });
 }
 
 /* ------------------------------------------------------- login throttle */
 
 function throttle_check(string $key): void
 {
-    $key = sha1($key);
-    $stmt = db()->prepare('SELECT attempts, locked_til FROM login_attempts WHERE id = ?');
-    $stmt->execute([$key]);
-    $row = $stmt->fetch();
+    $row = q('SELECT locked_til FROM login_attempts WHERE id = ?', [sha1($key)])->fetch();
     if ($row && (int)$row['locked_til'] > time()) {
         $wait = (int)ceil(((int)$row['locked_til'] - time()) / 60);
         fail("Terlalu banyak percobaan. Coba lagi dalam $wait menit.", 429);
@@ -279,21 +719,14 @@ function throttle_check(string $key): void
 
 function throttle_fail(string $key): void
 {
-    $key = sha1($key);
-    $pdo = db();
-    $stmt = $pdo->prepare('SELECT attempts FROM login_attempts WHERE id = ?');
-    $stmt->execute([$key]);
-    $attempts = (int)($stmt->fetchColumn() ?: 0) + 1;
+    $id = sha1($key);
+    $attempts = (int)(q('SELECT attempts FROM login_attempts WHERE id = ?', [$id])->fetchColumn() ?: 0) + 1;
     $locked = $attempts >= 5 ? time() + 5 * 60 : 0;
-    if ($locked) {
-        $attempts = 0;
-    }
-    $pdo->prepare('DELETE FROM login_attempts WHERE id = ?')->execute([$key]);
-    $pdo->prepare('INSERT INTO login_attempts (id, attempts, locked_til) VALUES (?,?,?)')->execute([$key, $attempts, $locked]);
+    q('DELETE FROM login_attempts WHERE id = ?', [$id]);
+    q('INSERT INTO login_attempts (id, attempts, locked_til) VALUES (?,?,?)', [$id, $locked ? 0 : $attempts, $locked]);
 }
 
 function throttle_clear(string $key): void
 {
-    $key = sha1($key);
-    db()->prepare('DELETE FROM login_attempts WHERE id = ?')->execute([$key]);
+    q('DELETE FROM login_attempts WHERE id = ?', [sha1($key)]);
 }

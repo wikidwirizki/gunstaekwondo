@@ -132,11 +132,7 @@ Pages.dojang = {
         ${UI.field("Daerah / Asal", `<input name="region" placeholder="Contoh: Tangerang Selatan" value="${esc(d?.region || "")}">`)}
         ${UI.field("Keterangan", `<textarea name="description" rows="3" placeholder="Alamat, jadwal tetap, atau catatan lain">${esc(d?.description || "")}</textarea>`)}`,
       async onSubmit(form, data) {
-        const list = Store.state.dojang;
-        if (list.some(x => lc(x.name) === lc(data.name) && x.id !== d?.id)) throw new Error("Nama dojang sudah dipakai.");
-        if (d) Object.assign(d, data);
-        else list.push({ id: "dojang-" + uid(), ...data });
-        if (!(await Store.save("dojang", d ? "Dojang diperbarui." : "Dojang ditambahkan."))) return false;
+        await Store.mutate("dojang_save", { ...data, id: d?.id || "", version: d?.version }, { message: d ? "Dojang diperbarui." : "Dojang ditambahkan." });
       },
     });
   },
@@ -146,7 +142,6 @@ Pages.dojang = {
     const used = Store.state.users.filter(u => u.contingentId === id).length;
     const msg = used ? `Dojang ${d.name} masih dipakai ${used} akun. Akun tersebut akan menjadi "Belum ditentukan". Lanjutkan?` : `Hapus dojang ${d.name}?`;
     if (!(await UI.confirm(msg, { title: "Hapus Dojang", ok: "Hapus" }))) return;
-    Store.state.dojang = Store.state.dojang.filter(x => x.id !== id);
-    Store.save("dojang", "Dojang dihapus.");
+    Store.run("dojang_delete", { id, version: d.version }, "Dojang dihapus.");
   },
 };

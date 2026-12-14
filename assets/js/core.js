@@ -129,176 +129,17 @@ const ServerBackend = {
   },
 };
 
-/**
- * Backend demo: berjalan sepenuhnya di browser (localStorage).
- * Dipakai otomatis bila api.php tidak tersedia, misalnya saat file dibuka langsung
- * atau di-hosting statis. Cocok untuk mencoba aplikasi, bukan untuk produksi.
- */
-const LocalBackend = {
-  mode: "demo",
-  key: "gt_demo_db_v1",
-  load() {
-    try {
-      const db = JSON.parse(localStorage.getItem(this.key));
-      if (db && db.users) return db;
-    } catch { /* abaikan, buat ulang */ }
-    return this.seed();
-  },
-  seed() {
-    const now = new Date().toISOString();
-    const db = {
-      users: [
-        { email: "admin@guns-taekwondo.com", password: "admin123", name: "Administrator", role: "Admin", phone: "-", belt: "-", contingentId: "", status: "Aktif", createdAt: now },
-        { email: "pelatih@guns-taekwondo.com", password: "pelatih123", name: "Coach Gun", role: "Pelatih", phone: "081200000001", belt: "-", contingentId: "contingent-1", status: "Aktif", createdAt: now },
-        { email: "atlet@guns-taekwondo.com", password: "atlet123", name: "Andi Saputra", role: "Atlet", phone: "081200000002", belt: "Merah", contingentId: "contingent-1", status: "Aktif", height: "168", weight: "58", createdAt: now },
-      ],
-      dojang: [{ id: "contingent-1", name: "Gun's Taekwondo", region: "Tangerang Selatan", description: "Dojang utama" }],
-      schedules: [], tournaments: [], fees: [], transactions: [], attendance: [], assessments: [],
-      coach_athletes: { "pelatih@guns-taekwondo.com": ["atlet@guns-taekwondo.com"] },
-      athlete_notes: {},
-      session: null,
-    };
-    this.persist(db);
-    return db;
-  },
-  persist(db) { localStorage.setItem(this.key, JSON.stringify(db)); },
-  publicUser(u) { const { password, ...rest } = u; return rest; },
-  state(db) {
-    const { users, session, ...rest } = db;
-    return { users: users.map(u => this.publicUser(u)), ...JSON.parse(JSON.stringify(rest)) };
-  },
-  find(db, login) {
-    login = lc(login);
-    if (login.includes("@")) return db.users.find(u => lc(u.email) === login);
-    const hits = db.users.filter(u => lc(u.email).split("@")[0] === login);
-    return hits.length === 1 ? hits[0] : null;
-  },
-  async call(action, data = null) {
-    await new Promise(r => setTimeout(r, 120));
-    const db = this.load();
-    const me = db.session ? db.users.find(u => lc(u.email) === lc(db.session)) : null;
-    const done = (extra = {}) => { this.persist(db); return { success: true, ...extra }; };
-    const need = () => { if (!me) throw new ApiError("Sesi berakhir. Silakan login kembali.", 401); return me; };
-    const m = /^save_([a-z_]+)$/.exec(action);
-    if (m && m[1] in db && m[1] !== "users") {
-      need();
-      db[m[1]] = data.data;
-      if (m[1] === "fees") this.syncFeeTx(db);
-      return done({ state: this.state(db) });
-    }
-    switch (action) {
-      case "ping": return { success: true, loggedIn: !!me };
-      case "state": need(); return { success: true, user: this.publicUser(me), state: this.state(db) };
-      case "login": {
-        const u = this.find(db, data.email);
-        if (!u || u.password !== data.password) throw new ApiError("Email/username atau password salah.", 401);
-        if (u.status === "Tidak Aktif") throw new ApiError("Akun Anda dinonaktifkan. Hubungi Admin.", 403);
-        db.session = u.email;
-        return done({ user: this.publicUser(u), state: this.state(db) });
-      }
-      case "logout": db.session = null; return done();
-      case "register": {
-        if (db.users.some(u => lc(u.email) === lc(data.email))) throw new ApiError("Email sudah terdaftar.", 409);
-        db.users.push({ ...data, email: lc(data.email), status: "Pending", belt: data.role === "Atlet" ? "Putih" : "-", contingentId: "", createdAt: new Date().toISOString() });
-        return done({ message: "Pendaftaran berhasil. Silakan login." });
-      }
-      case "find_account": {
-        const digits = s => String(s || "").replace(/\D/g, "");
-        const u = db.users.find(x => lc(x.name) === lc(data.name) && digits(x.phone) && digits(x.phone) === digits(data.phone));
-        if (!u) throw new ApiError("Data nama dan nomor telepon tidak cocok dengan akun mana pun.", 404);
-        const [l, d] = u.email.split("@");
-        return { success: true, user: { email: l.slice(0, Math.max(1, Math.min(3, Math.floor(l.length / 3)))) + "***@" + d } };
-      }
-      case "reset_password": {
-        const digits = s => String(s || "").replace(/\D/g, "");
-        const u = db.users.find(x => lc(x.email) === lc(data.email));
-        if (!u || !digits(data.phone) || digits(u.phone) !== digits(data.phone)) throw new ApiError("Email dan nomor telepon tidak cocok.", 404);
-        u.password = data.password;
-        return done({ message: "Password berhasil diubah. Silakan login." });
-      }
-      case "save_profile": {
-        need();
-        const sensitive = data.newPassword || lc(data.email) !== lc(me.email);
-        if (sensitive && data.currentPassword !== me.password) throw new ApiError("Password saat ini salah.", 403);
-        if (lc(data.email) !== lc(me.email)) {
-          if (db.users.some(u => lc(u.email) === lc(data.email))) throw new ApiError("Email sudah dipakai akun lain.", 409);
-          this.renameEmail(db, me.email, lc(data.email));
-          me.email = lc(data.email);
-          db.session = me.email;
-        }
-        ["name", "phone", "belt", "contingentId", "height", "weight"].forEach(k => { if (k in data) me[k] = data[k]; });
-        if (data.newPassword) me.password = data.newPassword;
-        return done({ user: this.publicUser(me), state: this.state(db), message: "Profil berhasil diperbarui." });
-      }
-      case "save_member": {
-        need();
-        const u = data.user;
-        if (!data.originalEmail) {
-          if (db.users.some(x => lc(x.email) === lc(u.email))) throw new ApiError("Email sudah terdaftar.", 409);
-          db.users.push({ ...u, email: lc(u.email), password: data.password, createdAt: new Date().toISOString() });
-        } else {
-          const ex = db.users.find(x => lc(x.email) === lc(data.originalEmail));
-          if (!ex) throw new ApiError("Member tidak ditemukan.", 404);
-          Object.assign(ex, u, { email: ex.email });
-        }
-        return done({ state: this.state(db), message: "Data member tersimpan." });
-      }
-      case "delete_user": {
-        need();
-        if (lc(data.email) === lc(me.email)) throw new ApiError("Anda tidak dapat menghapus akun sendiri.", 422);
-        db.users = db.users.filter(u => lc(u.email) !== lc(data.email));
-        delete db.coach_athletes[lc(data.email)];
-        Object.keys(db.coach_athletes).forEach(k => { db.coach_athletes[k] = db.coach_athletes[k].filter(e => lc(e) !== lc(data.email)); });
-        return done({ state: this.state(db), message: "Akun berhasil dihapus." });
-      }
-      case "admin_reset_password": {
-        need();
-        const u = db.users.find(x => lc(x.email) === lc(data.email));
-        if (!u) throw new ApiError("Akun tidak ditemukan.", 404);
-        u.password = data.password;
-        return done({ message: "Password berhasil direset." });
-      }
-      case "upload_proof": {
-        const file = data.get("file");
-        if (file.size > 1024 * 1024) throw new ApiError("Mode demo: ukuran file maksimal 1 MB.", 413);
-        const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
-        return { success: true, path: url };
-      }
-    }
-    throw new ApiError("Aksi tidak dikenal.", 404);
-  },
-  syncFeeTx(db) {
-    db.fees.filter(f => f.status === "Lunas").forEach(f => {
-      if (db.transactions.some(t => t.feeId === f.id)) return;
-      const u = db.users.find(x => lc(x.email) === lc(f.memberEmail));
-      db.transactions.push({ id: uid(), date: f.date || today(), type: "Pemasukan", category: "Iuran Member",
-        description: `Iuran ${f.period} - ${u ? u.name : f.memberEmail}`, amount: Number(f.amount) || 0, memberEmail: f.memberEmail, feeId: f.id });
-    });
-  },
-  renameEmail(db, oldE, newE) {
-    const walk = v => {
-      if (Array.isArray(v)) return v.map(x => (typeof x === "string" && lc(x) === lc(oldE) ? newE : walk(x)));
-      if (v && typeof v === "object") {
-        const o = {};
-        Object.entries(v).forEach(([k, x]) => {
-          const key = lc(k) === lc(oldE) ? newE : k;
-          o[key] = typeof x === "string" && lc(x) === lc(oldE) && /email/i.test(k) ? newE : walk(x);
-        });
-        return o;
-      }
-      return v;
-    };
-    ["schedules", "fees", "transactions", "attendance", "assessments", "tournaments", "coach_athletes", "athlete_notes"]
-      .forEach(k => { db[k] = walk(db[k]); });
-  },
-};
-
 /* --------------------------------------------------------------- store */
 
 const EMPTY_STATE = () => ({
-  users: [], dojang: [], schedules: [], tournaments: [], coach_athletes: {}, fees: [],
-  transactions: [], attendance: [], assessments: [], athlete_notes: {},
+  users: [], dojang: [], schedules: [], scheduleSince: "", tournaments: [], coach_athletes: {}, fees: [],
+  attendanceSummary: {}, lastAssessments: {}, athlete_notes: {}, finance: null,
 });
+
+/** Koleksi larik di state yang diperbarui per baris lewat `changes`. */
+const ROW_COLLECTIONS = ["dojang", "schedules", "tournaments", "fees"];
+/** Peta {kunci: nilai} yang digabung per kunci (nilai null = hapus). */
+const MAP_COLLECTIONS = ["attendanceSummary", "lastAssessments", "athlete_notes"];
 
 const Store = {
   backend: ServerBackend,
@@ -315,53 +156,91 @@ const Store = {
       return res.loggedIn === true;
     } catch {
       this.backend = LocalBackend;
-      return !!LocalBackend.load().session;
+      return LocalBackend.hasSession();
     }
   },
   onChange(fn) { this.listeners.push(fn); },
   emit() { this.listeners.forEach(fn => fn()); },
 
   apply(result) {
-    if (result && result.state) {
+    if (!result) return;
+    if (result.state) {
       const s = EMPTY_STATE();
-      Object.keys(s).forEach(k => {
-        const v = result.state[k];
-        if (Array.isArray(s[k]) ? Array.isArray(v) : v && typeof v === "object" && !Array.isArray(v)) s[k] = v;
-      });
+      Object.keys(s).forEach(k => { if (result.state[k] !== undefined && result.state[k] !== null) s[k] = result.state[k]; });
       this.state = s;
     }
-    if (result && result.user) this.me = result.user;
+    if (result.user) this.me = result.user;
+    if (result.changes) this.applyChanges(result.changes);
   },
 
-  /** Panggil API. `loading` menampilkan overlay; hasil state otomatis diterapkan. */
+  /** Terapkan perubahan per baris dari server ke state lokal. */
+  applyChanges(ch) {
+    const s = this.state;
+    ROW_COLLECTIONS.forEach(name => {
+      const c = ch[name];
+      if (!c) return;
+      if (c.replace) s[name] = c.replace;
+      (c.remove || []).forEach(id => { s[name] = s[name].filter(x => x.id !== id); });
+      (c.upsert || []).forEach(row => {
+        const i = s[name].findIndex(x => x.id === row.id);
+        if (i >= 0) s[name][i] = row; else s[name].push(row);
+      });
+    });
+    MAP_COLLECTIONS.forEach(name => {
+      if (!ch[name]) return;
+      const next = { ...s[name] };
+      Object.entries(ch[name]).forEach(([k, v]) => { if (v === null) delete next[k]; else next[k] = v; });
+      s[name] = next;
+    });
+    if (ch.users) s.users = ch.users;
+    if (ch.coach_athletes) s.coach_athletes = ch.coach_athletes;
+    if (ch.finance) s.finance = ch.finance;
+    s.schedules.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  },
+
+  /** Panggil API. `loading` menampilkan overlay; hasil otomatis diterapkan ke state. */
   async call(action, data = null, { loading = true, quiet = false } = {}) {
     if (loading) UI.loading(true);
     try {
       const result = await this.backend.call(action, data);
       this.apply(result);
-      if (result.state || result.user) this.emit();
+      if (result.state || result.user || result.changes) this.emit();
       return result;
     } catch (err) {
-      if (err.status === 401 && this.me) {
-        App.sessionExpired();
-      } else if (!quiet) {
-        UI.toast(err.message, "error", "Gagal");
-      }
+      if (err.status === 401 && this.me) App.sessionExpired();
+      else if (err.status === 409 && this.me && /diubah oleh pengguna lain/.test(err.message)) this.conflict(err);
+      else if (!quiet) UI.toast(err.message, "error", "Gagal");
       throw err;
     } finally {
       if (loading) UI.loading(false);
     }
   },
 
-  /** Simpan satu koleksi. Bila gagal, muat ulang data dari server. */
-  async save(collection, message) {
+  /** Data diubah orang lain: beri tahu, lalu muat ulang semuanya. */
+  conflict(err) {
+    UI.toast(err.message, "warning", "Data berubah");
+    Remote.invalidate();
+    this.refresh(true).catch(() => {});
+  },
+
+  /**
+   * Ubah data di server (satu aksi = satu/sedikit baris).
+   * Melempar error agar modal bisa menampilkannya; data riwayat yang sedang tampil dimuat ulang.
+   */
+  async mutate(action, payload, { message = "", loading = false, quiet = true } = {}) {
+    const res = await this.call(action, payload, { loading, quiet });
+    Remote.invalidate();
+    App.render();
+    if (message) UI.toast(message, "success");
+    return res;
+  },
+
+  /** Seperti mutate, untuk tombol di luar modal: error cukup ditampilkan sebagai toast. */
+  async run(action, payload, message = "") {
     try {
-      await this.call("save_" + collection, { data: this.state[collection] }, { loading: false });
-      if (message) UI.toast(message, "success");
-      return true;
+      return await this.mutate(action, payload, { message, quiet: false });
     } catch {
-      this.refresh(true).catch(() => {});
-      return false;
+      return null;
     }
   },
 
@@ -378,7 +257,7 @@ const Store = {
   dojangName(id) { const d = this.dojang(id); return d ? d.name : "-"; },
   coachAthleteEmails(coach = this.me && this.me.email) {
     const map = this.state.coach_athletes || {};
-    return (map[lc(coach)] || map[coach] || []).map(lc);
+    return (map[lc(coach)] || []).map(lc);
   },
   coachesOf(athleteEmail) {
     return Object.entries(this.state.coach_athletes || {})
@@ -389,9 +268,8 @@ const Store = {
     return this.athletes().filter(a => set.includes(lc(a.email)));
   },
   attendanceRate(email) {
-    const rec = this.state.attendance.filter(r => lc(r.athleteEmail) === lc(email) && APP.attendanceStatus.includes(r.status));
-    if (!rec.length) return null;
-    return Math.round(rec.filter(r => r.status === "Hadir").length / rec.length * 100);
+    const s = this.state.attendanceSummary[lc(email)];
+    return s && s.total ? Math.round((s.hadir / s.total) * 100) : null;
   },
   tournamentsOf(email) {
     return this.state.tournaments.filter(t => (t.participants || []).some(p => lc(p.email) === lc(email)));
@@ -411,6 +289,61 @@ const Store = {
     return list.filter(s => (s.date || "") >= t && s.status !== "Dibatalkan").sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   },
 };
+
+/**
+ * Data yang dimuat sesuai kebutuhan halaman (riwayat iuran, transaksi, absensi, raport).
+ * Remote.get(kunci, pemuat) mengembalikan {data, loading, error}; saat data tiba halaman dirender ulang.
+ * Setelah ada perubahan data, semua cache ditandai basi dan dimuat ulang saat dibutuhkan.
+ */
+const Remote = {
+  cache: {},
+  get(key, loader) {
+    const c = this.cache[key];
+    if (c && (!c.stale || c.loading)) return c;
+    const entry = { data: c ? c.data : null, loading: true, error: null, stale: false };
+    this.cache[key] = entry;
+    loader().then(d => {
+      if (this.cache[key] !== entry) return;
+      entry.data = d;
+      entry.loading = false;
+      App.render();
+    }).catch(e => {
+      if (this.cache[key] !== entry) return;
+      entry.error = e.message;
+      entry.loading = false;
+      App.render();
+    });
+    return entry;
+  },
+  /** Muat dari API tanpa overlay. */
+  load(key, action, params) {
+    return this.get(key, () => Store.call(action, params, { loading: false, quiet: true }));
+  },
+  invalidate() { Object.values(this.cache).forEach(c => { c.stale = true; }); },
+  clear() { this.cache = {}; },
+};
+
+/** Navigasi halaman untuk hasil berhalaman {page, pages, total}. */
+function pager(res, name) {
+  if (!res || res.pages <= 1) return res && res.total ? `<div class="pager"><small class="muted">${res.total} data</small></div>` : "";
+  return `<div class="pager">
+    <small class="muted">${res.total} data • Halaman ${res.page} dari ${res.pages}</small>
+    <div><button type="button" class="btn btn-secondary btn-small" data-pager="${name}" data-to="${res.page - 1}" ${res.page <= 1 ? "disabled" : ""}>‹ Sebelumnya</button>
+    <button type="button" class="btn btn-secondary btn-small" data-pager="${name}" data-to="${res.page + 1}" ${res.page >= res.pages ? "disabled" : ""}>Berikutnya ›</button></div>
+  </div>`;
+}
+
+function bindPager(root, name, onPage) {
+  $$(`[data-pager="${name}"]`, root).forEach(b => (b.onclick = () => onPage(Number(b.dataset.to))));
+}
+
+/** Isi tabel saat data remote belum tersedia; null bila data siap ditampilkan. */
+function remoteRows(entry, cols, empty) {
+  if (entry.error && !entry.data) return emptyRow(cols, entry.error);
+  if (!entry.data) return `<tr><td colspan="${cols}"><div class="empty-state"><span class="mini-spinner"></span> Memuat data...</div></td></tr>`;
+  if (!entry.data.items.length) return emptyRow(cols, empty);
+  return null;
+}
 
 /* ------------------------------------------------------------------ UI */
 

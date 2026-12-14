@@ -184,6 +184,7 @@ const App = {
   clearSession() {
     Store.me = null;
     Store.state = EMPTY_STATE();
+    Remote.clear();
     this.page = null;
     $("#content").innerHTML = "";
     $("#modalRoot").innerHTML = "";
@@ -285,7 +286,7 @@ const App = {
     $("#exportBtn").onclick = () => this.exportTable();
     $("#demoReset").onclick = async () => {
       if (!(await UI.confirm("Semua data demo di browser ini akan dihapus dan diganti data awal.", { title: "Reset data demo", ok: "Reset" }))) return;
-      localStorage.removeItem(LocalBackend.key);
+      LocalBackend.reset();
       location.reload();
     };
 
