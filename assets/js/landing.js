@@ -12,6 +12,8 @@ const LANDING = {
   // Kosongkan ("") untuk menyembunyikan tombol WhatsApp.
   whatsapp: "6285811492290",
   whatsappMessage: "Halo Gun's Taekwondo Academy, saya ingin bertanya tentang kelas taekwondo.",
+  // Pesan otomatis untuk tombol Daftar (pendaftaran lewat WhatsApp admin).
+  registerMessage: "Halo Gun's Taekwondo Academy, saya ingin mendaftar menjadi anggota.\nNama:\nUsia:\nKelas yang diminati:",
   // Username Instagram tanpa @. Kosongkan untuk menyembunyikan.
   instagram: "gunstaekwondo",
   // Alamat lengkap dojang (dipakai untuk teks & tautan Google Maps).
@@ -33,8 +35,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const $$ = sel => [...document.querySelectorAll(sel)];
   const slug = encodeURIComponent(LANDING.academySlug || "");
 
-  // Tombol masuk & daftar langsung memakai academy Gun's.
-  $$("[data-register]").forEach(a => { a.href = slug ? `app.html?a=${slug}&daftar` : "app.html?daftar"; });
+  // Tombol Daftar membuka WhatsApp admin; akun aplikasi dibuatkan oleh admin.
+  const waNum = (LANDING.whatsapp || "").replace(/\D/g, "");
+  $$("[data-register]").forEach(a => {
+    if (waNum) {
+      a.href = `https://wa.me/${waNum}?text=${encodeURIComponent(LANDING.registerMessage)}`;
+      a.target = "_blank"; a.rel = "noopener";
+    } else a.href = "#kontak";
+  });
+  // Tombol Masuk langsung memakai nama & logo academy Gun's.
   $$("[data-login]").forEach(a => { a.href = slug ? `app.html?a=${slug}` : "app.html"; });
 
   // WhatsApp, Instagram, alamat.

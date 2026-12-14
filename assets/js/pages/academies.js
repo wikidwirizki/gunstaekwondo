@@ -18,11 +18,11 @@ const Platform = {
       : `<span class="${cls} initials">${esc(initials(a.name))}</span>`;
   },
 
-  /** Tautan pendaftaran khusus academy: formulir daftar langsung memilih academy ini. */
+  /** Tautan khusus academy: halaman login (atau formulir daftar, bila dibuka) memakai nama & logo academy ini. */
   registerLink(a) {
     const url = new URL(location.href);
     url.hash = "";
-    url.search = `?a=${encodeURIComponent(a.slug)}&daftar`;
+    url.search = `?a=${encodeURIComponent(a.slug)}` + (Store.info?.allowRegister ? "&daftar" : "");
     return url.toString();
   },
 
@@ -119,7 +119,7 @@ const Platform = {
 
   copyLink(a) {
     const link = this.registerLink(a);
-    const done = () => UI.toast("Tautan pendaftaran disalin. Bagikan ke atlet & pelatih academy ini.", "success", "Tersalin");
+    const done = () => UI.toast("Tautan disalin. Bagikan ke atlet & pelatih academy ini.", "success", "Tersalin");
     if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, () => UI.toast(link, "info", "Tautan pendaftaran"));
     else UI.toast(link, "info", "Tautan pendaftaran");
   },
@@ -197,7 +197,7 @@ Pages.academies = {
             <td class="col-actions"><div class="action-buttons">
               <button class="btn btn-small btn-secondary" data-edit="${esc(a.id)}">Edit</button>
               <button class="btn btn-small btn-secondary" data-logo="${esc(a.id)}">Logo</button>
-              <button class="btn btn-small btn-secondary" data-link="${esc(a.id)}" title="Salin tautan pendaftaran">Tautan Daftar</button>
+              <button class="btn btn-small btn-secondary" data-link="${esc(a.id)}" title="Salin tautan login academy ini">Salin Tautan</button>
               <button class="btn btn-small btn-secondary" data-add-admin="${esc(a.id)}">+ Admin</button>
               <button class="btn btn-small ${a.status === "Aktif" ? "btn-danger" : "btn-success"}" data-toggle="${esc(a.id)}">${a.status === "Aktif" ? "Nonaktifkan" : "Aktifkan"}</button>
               ${a.admins + a.coaches + a.athletes === 0 ? `<button class="btn btn-small btn-danger" data-del="${esc(a.id)}">Hapus</button>` : ""}
@@ -224,7 +224,7 @@ Pages.admins = {
     const list = Store.platform.admins.filter(u => !f.academy || u.academyId === f.academy);
     root.innerHTML = tableCard({
       title: "Admin Academy",
-      subtitle: "Admin mengelola satu academy. Pelatih & atlet didaftarkan oleh admin atau mendaftar sendiri.",
+      subtitle: "Admin mengelola satu academy dan membuatkan akun pelatih & atlet.",
       actions: `<button class="btn btn-primary" id="addAdmin">+ Tambah Admin</button>`,
       filters: UI.field("Academy", `<select id="adminAcademy">${options(Store.platform.academies.map(a => [a.id, a.name]), f.academy, "Semua Academy")}</select>`),
       head: ["Nama", "Email", "No. Telepon", "Academy", "Status", "Aksi"],
@@ -276,8 +276,10 @@ Pages.academy = {
         </div>
       </div>
       <div class="card">
-        <div class="section-title">Tautan Pendaftaran</div>
-        <p class="muted">Bagikan tautan ini ke atlet dan pelatih. Formulir daftar akan langsung memilih academy Anda dan menampilkan logonya. Akun baru muncul di menu <b>Anggota</b> dengan status Pending untuk Anda aktifkan.</p>
+        <div class="section-title">${Store.info?.allowRegister ? "Tautan Pendaftaran" : "Tautan Login Academy"}</div>
+        <p class="muted">${Store.info?.allowRegister
+          ? "Bagikan tautan ini ke atlet dan pelatih. Formulir daftar akan langsung memilih academy Anda dan menampilkan logonya. Akun baru muncul di menu <b>Anggota</b> dengan status Pending untuk Anda aktifkan."
+          : "Akun atlet dan pelatih dibuat oleh Admin di menu <b>Anggota</b> (Tambah Member). Bagikan tautan ini beserta email & password awalnya; halaman login akan menampilkan nama dan logo academy Anda."}</p>
         <div class="reg-link-box"><input id="regLink" readonly value="${esc(link)}"><button class="btn btn-primary" id="copyLink">Salin</button></div>
       </div>
       <div class="notice">Kode academy dan status aktif diatur oleh pengelola platform (Super Admin).</div>`;

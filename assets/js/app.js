@@ -97,8 +97,8 @@ const App = {
     }
     // ?daftar membuka formulir pendaftaran sekali saja; ?a=kode tetap untuk tampilan academy.
     const params = new URLSearchParams(location.search);
-    const register = params.has("daftar");
-    if (register) {
+    const register = params.has("daftar") && !!Store.info?.allowRegister;
+    if (params.has("daftar")) {
       params.delete("daftar");
       const qs = params.toString().replace(/=$/, "");
       history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
@@ -121,6 +121,18 @@ const App = {
     $$("[data-brand-name]").forEach(el => { el.textContent = name; });
     $$("[data-brand-logo]").forEach(el => { el.src = logo; el.alt = "Logo " + name; });
     document.title = a ? `${name} — ${app.name}` : name;
+    // Pendaftaran mandiri ditutup: calon anggota diarahkan ke admin academy (WhatsApp bila ada nomornya).
+    const open = !!Store.info?.allowRegister;
+    $("#registerSwitch").classList.toggle("hidden", !open);
+    $("#contactAdmin").classList.toggle("hidden", open);
+    if (!open) {
+      let wa = String(a?.phone || "").replace(/\D/g, "");
+      if (wa.startsWith("0")) wa = "62" + wa.slice(1);
+      const who = a ? `admin ${esc(a.name)}` : "admin academy Anda";
+      $("#contactAdminText").innerHTML = wa.length >= 9
+        ? `<a href="https://wa.me/${wa}?text=${encodeURIComponent("Halo admin " + (a ? a.name : "") + ", saya ingin dibuatkan akun aplikasi anggota.")}" target="_blank" rel="noopener">Hubungi ${who} via WhatsApp</a> untuk dibuatkan akun.`
+        : `Hubungi ${who} untuk dibuatkan akun.`;
+    }
   },
 
   /** Pilihan academy di formulir pendaftaran. */

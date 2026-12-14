@@ -35,7 +35,11 @@ return [
     // Matikan (false) di produksi bila tidak dibutuhkan; Admin tetap bisa me-reset.
     'allow_self_reset' => true,
 
-    // Status awal akun yang mendaftar sendiri: 'Pending' atau 'Aktif'.
+    // Pendaftaran mandiri dari halaman login. false = hanya Admin academy yang membuat akun
+    // (menu Anggota → Tambah Member); calon anggota diarahkan menghubungi admin.
+    'allow_register' => false,
+
+    // Status awal akun yang mendaftar sendiri (bila allow_register true): 'Pending' atau 'Aktif'.
     'register_status' => 'Pending',
 
     // Upload bukti pembayaran.

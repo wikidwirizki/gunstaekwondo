@@ -12,21 +12,25 @@ Academy dan admin-nya dikelola oleh **Super Admin**.
 
 | Menu Super Admin | Fungsi |
 |---|---|
-| Academy | Tambah academy (sekaligus admin pertamanya), edit nama/kode/kota/telepon, unggah logo, salin tautan pendaftaran, nonaktifkan/aktifkan, hapus academy kosong |
+| Academy | Tambah academy (sekaligus admin pertamanya), edit nama/kode/kota/telepon, unggah logo, salin tautan login academy, nonaktifkan/aktifkan, hapus academy kosong |
 | Admin Academy | Tambah admin ke academy mana pun, edit, nonaktifkan, reset password, hapus |
 
 - **Pemasangan pertama:** saat database masih kosong, halaman pertama meminta pembuatan akun Super Admin.
   Isi `setup_key` di `config.php` agar hanya Anda yang bisa melakukannya di hosting publik.
-- **Tautan pendaftaran:** `https://situs-anda/?a=KODE&daftar` membuka formulir daftar dengan academy
-  terpilih dan logo academy tersebut. Tanpa `?a=`, calon anggota memilih academy dari daftar.
-- **Academy nonaktif:** semua akunnya tidak bisa login dan academy tidak muncul di formulir daftar; data tetap tersimpan.
+- **Akun anggota dibuat Admin.** Pendaftaran mandiri ditutup secara bawaan (`allow_register => false`):
+  layar login menampilkan "Hubungi admin academy" (tautan WhatsApp bila nomor telepon academy diisi), dan
+  Admin membuat akun di menu **Anggota → Tambah Member**. Set `allow_register => true` di `config.php`
+  untuk membuka formulir daftar lagi.
+- **Tautan academy:** `https://situs-anda/app.html?a=KODE` menampilkan nama & logo academy di halaman login
+  (ditambah `&daftar` untuk membuka formulir daftar bila pendaftaran dibuka).
+- **Academy nonaktif:** semua akunnya tidak bisa login dan academy tidak muncul di formulir daftar (bila dibuka); data tetap tersimpan.
 - **Identitas platform netral.** Halaman login (tanpa `?a=`), pemasangan awal, dan panel Super Admin memakai
   nama & logo platform: `app_name`, `app_tagline`, `app_logo` di `config.php` (bawaan: "Sistem Manajemen
   Taekwondo" dengan logo `assets/img/platform-logo.svg`). Logo tiap academy diunggah lewat menu Academy /
   Profil Academy, lalu dipakai di sidebar, halaman login `?a=kode`, dan kop raport.
 - Sidebar menampilkan nama & logo academy pengguna yang login (inisial bila belum ada logo).
 - **Admin academy** punya menu **Profil Academy**: ubah nama, kota, dan telepon academy; unggah/hapus
-  logo; salin tautan pendaftaran. Kode academy dan status aktif tetap diatur Super Admin.
+  logo; salin tautan login academy. Kode academy dan status aktif tetap diatur Super Admin.
 - Super Admin hanya melihat jumlah akun per academy, tidak melihat data latihan/keuangan academy.
 
 ## Fitur per peran
@@ -36,16 +40,16 @@ Academy dan admin-nya dikelola oleh **Super Admin**.
 | Dashboard | Statistik member, dojang, turnamen, ringkasan keuangan, sebaran sabuk | Atlet binaan, jadwal minggu ini | Status membership, sabuk, latihan berikutnya, tagihan |
 | Atlet | **Atlet Center**: filter, export CSV, detail & catatan perkembangan | **Atlet Binaan**: pilih/lepas atlet, detail & catatan | – |
 | Raport | Penilaian 7 aspek berbobot, predikat A–E, grafik tren, cetak | Sama, untuk atlet binaan | Lihat & cetak raport sendiri |
-| Membership | Tambah/edit akun, aktivasi pendaftar baru, reset password, hapus | – | – |
+| Membership | Tambah/edit akun, aktivasi akun, reset password, hapus | – | – |
 | Dojang | Kelola dojang/kontingen | – | – |
-| Profil Academy | Nama, kota, telepon, logo, tautan pendaftaran | – | – |
+| Profil Academy | Nama, kota, telepon, logo, tautan login academy | – | – |
 | Jadwal | Semua jadwal, jadwal berulang mingguan | Jadwal sendiri + tombol absen | Jadwal untuk dojangnya |
 | Kehadiran | – | Hadir/Izin/Sakit/Alpa, tersimpan otomatis | – |
 | Turnamen | Kelola turnamen & peserta (kategori, hasil) | Turnamen atlet binaan | Turnamen saya |
 | Keuangan | Iuran (termasuk iuran massal), verifikasi bukti bayar, transaksi, saldo | Status iuran atlet binaan, tandai lunas (tunai) | Tagihan, upload bukti bayar |
 | Profile | Edit profil & ganti password | ✓ | ✓ (sabuk, tinggi, berat) |
 
-Fitur umum: login dengan email atau username (bagian sebelum `@`, bila unik), daftar akun, lupa password
+Fitur umum: login dengan email atau username (bagian sebelum `@`, bila unik), daftar akun (opsional, `allow_register`), lupa password
 (email + telepon), cari email, pencarian cepat (tekan `/`), notifikasi, cetak halaman, export tabel ke CSV,
 sinkronisasi berkala, tampilan mobile.
 
@@ -78,8 +82,8 @@ config.sample.php       Contoh konfigurasi → salin menjadi config.php
 ## Halaman depan
 
 `index.html` adalah halaman profil Gun's Taekwondo Academy; aplikasi ada di `app.html`.
-Tombol **Masuk** membuka `app.html?a=gunstaekwondo` dan **Daftar** membuka formulir pendaftaran academy
-tersebut, jadi buat academy dengan slug `gunstaekwondo` di panel Super Admin. Ubah nomor WhatsApp,
+Tombol **Masuk** membuka `app.html?a=gunstaekwondo` (buat academy dengan slug `gunstaekwondo` di panel
+Super Admin) dan **Daftar** membuka chat WhatsApp admin dengan pesan pendaftaran; admin lalu membuatkan akun. Ubah nomor WhatsApp,
 Instagram, alamat, dan slug di bagian atas `assets/js/landing.js`; teks profil, program, dan jadwal di
 `index.html` (cari komentar `GANTI`). Tautan lama seperti `/?a=slug` atau `/#/...` diteruskan otomatis ke `app.html`.
 
@@ -126,7 +130,7 @@ dapat dihubungi, aplikasi menampilkan penyebabnya dan tombol **Coba Lagi**:
    (isi kunci pemasangan bila `setup_key` diisi).
 5. Login sebagai Super Admin → menu **Academy** → **+ Tambah Academy** (nama, kode, admin pertama).
    Berikan email & password admin kepada pengelola academy; mereka mengelola anggota, jadwal, dan iuran.
-6. Bagikan tautan pendaftaran academy (tombol **Tautan Daftar**) ke atlet & pelatih.
+6. Admin academy membuat akun atlet & pelatih (menu **Anggota → Tambah Member**) lalu membagikan tautan login academy (tombol **Salin Tautan**).
 7. Pastikan folder `data/` dan `uploads/` dapat ditulis oleh PHP.
 
 ### Memperbarui dari versi sebelumnya
@@ -193,7 +197,7 @@ mengembalikan `{success, message?, ...}`. Daftar lengkap ada di komentar bagian 
 | Kelompok | Aksi |
 |---|---|
 | Umum | `ping` (status server, perlu pemasangan, daftar academy aktif), `setup` (Super Admin pertama) |
-| Akun | `login`, `logout`, `register` (`academyId`), `find_account`, `reset_password`, `state`, `save_profile`, `save_member`, `delete_user`, `admin_reset_password` |
+| Akun | `login`, `logout`, `register` (`academyId`, hanya bila `allow_register`), `find_account`, `reset_password`, `state`, `save_profile`, `save_member`, `delete_user`, `admin_reset_password` |
 | Super Admin | `academy_save` (baru: sertakan `admin`), `academy_delete`, `academy_logo` (multipart; `remove=1` untuk menghapus), `admin_save`, `admin_reset`, `admin_delete`, `logo` (GET, publik) |
 | Admin academy | `academy_profile` (`name`, `city`, `phone`, `version`), `academy_logo` (academy sendiri) |
 | Dojang | `dojang_save`, `dojang_delete` |

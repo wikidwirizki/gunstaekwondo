@@ -93,6 +93,7 @@ function route(string $action): void
             ok([
                 'time' => gmdate('c'), 'loggedIn' => !empty($_SESSION['email']),
                 'needsSetup' => !super_exists(), 'setupKey' => (string)$cfg['setup_key'] !== '',
+                'allowRegister' => !empty($cfg['allow_register']),
                 'hasUsers' => (bool)q('SELECT 1 FROM users LIMIT 1')->fetchColumn(),
                 'app' => ['name' => $cfg['app_name'], 'tagline' => $cfg['app_tagline'], 'logo' => $cfg['app_logo']],
                 'academies' => academies_public(),
@@ -224,6 +225,9 @@ function check_academy_active(array $user): void
 
 function action_register(): void
 {
+    if (empty(app_config()['allow_register'])) {
+        fail('Pendaftaran online ditutup. Hubungi admin academy untuk dibuatkan akun.', 403);
+    }
     $b = body();
     $name = clean_text($b['name'] ?? '', 120);
     $email = strtolower(trim((string)($b['email'] ?? '')));

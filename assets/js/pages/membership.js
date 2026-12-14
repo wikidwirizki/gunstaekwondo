@@ -70,7 +70,7 @@ Pages.membership = {
       ${tableCard({
         title: "Data Anggota",
         actions: `<button class="btn btn-primary" id="addMember">+ Tambah Member</button>`,
-        filters: `<div class="notice wide">Data membership diambil dari akun yang terdaftar di sistem. Member baru yang mendaftar sebagai Atlet atau Pelatih otomatis muncul di sini.</div>
+        filters: `<div class="notice wide">Data membership diambil dari akun yang terdaftar di sistem. Akun atlet dan pelatih dibuat lewat tombol Tambah Member, lalu berikan email & password awalnya kepada mereka.</div>
           ${UI.field("Role", `<select id="mRole">${options(["Atlet", "Pelatih", "Admin"], f.role, "Semua Role")}</select>`)}
           ${UI.field("Status", `<select id="mStatus">${options(["Aktif", "Pending", "Tidak Aktif"], f.status, "Semua Status")}</select>`)}`,
         head: ["Nama", "Email", "No. Telepon", "Role", "Dojang", "Tinggi", "Berat", "Status", "Aksi"],

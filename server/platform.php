@@ -41,7 +41,7 @@ function academy_public(?array $a): ?array
 /** Academy aktif untuk formulir pendaftaran (data publik). */
 function academies_public(): array
 {
-    return array_map(fn($a) => ['id' => $a['id'], 'name' => $a['name'], 'slug' => $a['slug'], 'city' => $a['city'], 'logo' => logo_url($a['logo'])],
+    return array_map(fn($a) => ['id' => $a['id'], 'name' => $a['name'], 'slug' => $a['slug'], 'city' => $a['city'], 'phone' => $a['phone'], 'logo' => logo_url($a['logo'])],
         q("SELECT * FROM academies WHERE status = 'Aktif' ORDER BY name")->fetchAll());
 }
 

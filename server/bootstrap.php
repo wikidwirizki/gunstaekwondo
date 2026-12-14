@@ -29,6 +29,7 @@ function app_config(): array
         'legacy_academy_slug' => 'gunstaekwondo',
         'legacy_academy_logo' => 'assets/img/logo.webp',
         'allow_self_reset'   => true,
+        'allow_register'     => false,
         'register_status'    => 'Pending',
         'upload_dir'         => $root . '/uploads',
         'upload_max_size'    => 2 * 1024 * 1024,
