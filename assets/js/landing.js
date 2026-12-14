@@ -80,7 +80,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const io = new IntersectionObserver(entries => entries.forEach(e => {
       if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
     }), { threshold: 0.12 });
-    $$(".value, .program, .schedule, .features li, .steps li, .contact").forEach(el => { el.classList.add("reveal"); io.observe(el); });
+    $$(".values li, .program, .schedule, .features li, .steps li, .contact, .photo").forEach(el => { el.classList.add("reveal"); io.observe(el); });
   }
 
   document.getElementById("year").textContent = new Date().getFullYear();

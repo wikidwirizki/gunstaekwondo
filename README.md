@@ -85,7 +85,8 @@ config.sample.php       Contoh konfigurasi → salin menjadi config.php
 Tombol **Masuk** membuka `app.html?a=gunstaekwondo` (buat academy dengan slug `gunstaekwondo` di panel
 Super Admin) dan **Daftar** membuka chat WhatsApp admin dengan pesan pendaftaran; admin lalu membuatkan akun. Ubah nomor WhatsApp,
 Instagram, alamat, dan slug di bagian atas `assets/js/landing.js`; teks profil, program, dan jadwal di
-`index.html` (cari komentar `GANTI`). Tautan lama seperti `/?a=slug` atau `/#/...` diteruskan otomatis ke `app.html`.
+`index.html` (cari komentar `GANTI`). Foto (banner atlet, tentang, program) ditandai komentar `FOTO`; banner paling bagus memakai foto atlet
+tanpa latar (PNG transparan), misalnya `assets/img/hero-atlet.png`. Tautan lama seperti `/?a=slug` atau `/#/...` diteruskan otomatis ke `app.html`.
 
 ## Menjalankan
 

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="90 140 540 570">
+<!-- Ilustrasi pengganti foto atlet. Ganti dengan foto atlet (PNG tanpa latar) di index.html: assets/img/hero-atlet.png -->
+<g fill="none" stroke="#ef4444" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M258 410 L250 540 L240 660" stroke-width="58"/>
+  <path d="M232 676 L282 676" stroke-width="26"/>
+  <path d="M300 396 L432 344 L566 304" stroke-width="56"/>
+  <path d="M566 304 L606 300" stroke-width="30"/>
+  <path d="M270 384 L216 276" stroke-width="96"/>
+  <path d="M182 280 L132 336 L178 372" stroke-width="36"/>
+  <path d="M232 250 L278 212 L250 168" stroke-width="34"/>
+</g>
+<circle cx="176" cy="196" r="38" fill="#ef4444"/>
+<path d="M220 360 L314 330" stroke="#0a0a0c" stroke-width="12" stroke-linecap="round"/>
+</svg>
