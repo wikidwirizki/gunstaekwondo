@@ -11,7 +11,7 @@ Pages.tournament = {
   admin(root) {
     const list = [...Store.state.tournaments].sort((a, b) => String(b.date).localeCompare(a.date));
     root.innerHTML = tableCard({
-      title: "Tournament Management",
+      title: "Daftar Turnamen",
       actions: `<button class="btn btn-primary" id="addTournament">+ Tambah Turnamen</button>`,
       head: ["Nama Turnamen", "Tanggal", "Lokasi", "Status", "Peserta", "Hasil", "Aksi"],
       body: list.length ? list.map(t => {

@@ -37,7 +37,7 @@ assets/js/demo.js       Backend demo di browser (localStorage) yang meniru api.p
 assets/js/app.js        Login/daftar/pemulihan, menu per peran, routing, topbar
 assets/js/pages/*.js    Halaman: dashboard, athletes, membership (+dojang), schedule (+attendance),
                         tournament, finance, report, profile
-assets/img/logo.svg     Logo pengganti — ganti dengan logo dojang Anda
+assets/img/             Logo dojang (logo.webp, logo-192.png, favicon.png)
 api.php                 REST API (JSON)
 server/bootstrap.php    Konfigurasi, sesi, respons JSON (gzip)
 server/db.php           PDO, skema tabel, migrasi otomatis, seed, validasi entitas

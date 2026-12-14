@@ -6,33 +6,33 @@
 
 const MENUS = {
   Admin: [
-    ["dashboard", "Dashboard", "▦"],
-    ["athletes", "Atlet Center", "◎"],
-    ["report", "Raport Atlet", "★"],
-    ["membership", "Membership", "☰"],
-    ["dojang", "Dojang", "⌂"],
-    ["schedule", "Training Scheduling", "◷"],
-    ["tournament", "Tournament Management", "♛"],
-    ["finance", "Keuangan", "Rp"],
-    ["profile", "Profile", "☺"],
+    ["dashboard", "Beranda", "dashboard"],
+    ["athletes", "Data Atlet", "users"],
+    ["report", "Raport Atlet", "report"],
+    ["membership", "Anggota", "idcard"],
+    ["dojang", "Dojang", "home"],
+    ["schedule", "Jadwal Latihan", "calendar"],
+    ["tournament", "Turnamen", "trophy"],
+    ["finance", "Keuangan", "wallet"],
+    ["profile", "Profil Saya", "user"],
   ],
   Pelatih: [
-    ["dashboard", "Dashboard", "▦"],
-    ["athletes", "Atlet Binaan", "◎"],
-    ["report", "Raport Atlet", "★"],
-    ["schedule", "Jadwal Latihan", "◷"],
-    ["attendance", "Kehadiran", "✓"],
-    ["finance", "Keuangan Atlet", "Rp"],
-    ["tournament", "Turnamen", "♛"],
-    ["profile", "Profile", "☺"],
+    ["dashboard", "Beranda", "dashboard"],
+    ["athletes", "Atlet Binaan", "users"],
+    ["report", "Raport Atlet", "report"],
+    ["schedule", "Jadwal Latihan", "calendar"],
+    ["attendance", "Kehadiran", "check"],
+    ["finance", "Iuran Atlet", "wallet"],
+    ["tournament", "Turnamen", "trophy"],
+    ["profile", "Profil Saya", "user"],
   ],
   Atlet: [
-    ["dashboard", "Dashboard", "▦"],
-    ["report", "Raport Saya", "★"],
-    ["schedule", "Jadwal Latihan", "◷"],
-    ["tournament", "Turnamen", "♛"],
-    ["finance", "Keuangan Saya", "Rp"],
-    ["profile", "Profile", "☺"],
+    ["dashboard", "Beranda", "dashboard"],
+    ["report", "Raport Saya", "report"],
+    ["schedule", "Jadwal Latihan", "calendar"],
+    ["tournament", "Turnamen", "trophy"],
+    ["finance", "Iuran Saya", "wallet"],
+    ["profile", "Profil Saya", "user"],
   ],
 };
 
@@ -174,11 +174,11 @@ const App = {
   },
 
   async logout() {
-    if (!(await UI.confirm("Keluar dari aplikasi?", { title: "Logout", ok: "Logout" }))) return;
+    if (!(await UI.confirm("Keluar dari aplikasi?", { title: "Keluar", ok: "Keluar", danger: false }))) return;
     try { await Store.backend.call("logout", {}); } catch { /* tetap keluar */ }
     this.clearSession();
     this.showAuth("login");
-    UI.toast("Anda telah keluar.", "info", "Logout");
+    UI.toast("Anda telah keluar.", "info", "Sampai jumpa");
   },
 
   clearSession() {
@@ -216,9 +216,9 @@ const App = {
     $("#sideUserRole").textContent = me.role;
     $("#sideUserAvatar").textContent = initials(me.name);
     $("#topRole").textContent = me.role;
-    $("#menu").innerHTML = this.menu().map(([id, label, icon]) =>
-      `<button type="button" class="menu-item" data-page="${id}"><span class="menu-icon">${icon}</span>${esc(label)}</button>`
-    ).join("") + `<button type="button" class="menu-item logout" data-logout><span class="menu-icon">⏻</span>Logout</button>`;
+    $("#menu").innerHTML = this.menu().map(([id, label, ic]) =>
+      `<button type="button" class="menu-item" data-page="${id}"><span class="menu-icon">${icon(ic)}</span>${esc(label)}</button>`
+    ).join("") + `<button type="button" class="menu-item logout" data-logout><span class="menu-icon">${icon("logout")}</span>Keluar</button>`;
   },
 
   go(page, { replace = false } = {}) {
@@ -237,8 +237,8 @@ const App = {
     if (!Store.me || !this.page) return;
     const page = Pages[this.page];
     const label = (this.menu().find(m => m[0] === this.page) || [])[1];
-    $("#pageTitle").textContent = label || "Dashboard";
-    document.title = `${label || "Dashboard"} — ${APP.name}`;
+    $("#pageTitle").textContent = label || "Beranda";
+    document.title = `${label || "Beranda"} — ${APP.name}`;
     const root = $("#content");
     // Pertahankan fokus & posisi kursor pada input filter saat render ulang.
     const active = document.activeElement;

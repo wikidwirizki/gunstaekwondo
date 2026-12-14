@@ -68,7 +68,7 @@ Pages.membership = {
     root.innerHTML = `
       ${pending ? `<div class="alert alert-warning">${pending} akun baru menunggu aktivasi. Klik <b>Aktifkan</b> untuk menyetujui.</div>` : ""}
       ${tableCard({
-        title: "Data Membership",
+        title: "Data Anggota",
         actions: `<button class="btn btn-primary" id="addMember">+ Tambah Member</button>`,
         filters: `<div class="notice wide">Data membership diambil dari akun yang terdaftar di sistem. Member baru yang mendaftar sebagai Atlet atau Pelatih otomatis muncul di sini.</div>
           ${UI.field("Role", `<select id="mRole">${options(["Atlet", "Pelatih", "Admin"], f.role, "Semua Role")}</select>`)}

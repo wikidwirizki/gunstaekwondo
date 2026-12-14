@@ -39,8 +39,8 @@ Pages.dashboard = {
     root.innerHTML = `
       <div class="welcome"><h1>Selamat datang, ${esc(me.name)}</h1><p>Kelola kegiatan Gun's Taekwondo melalui sistem ini.</p></div>
       <div class="cards">
-        ${statCard("Total Member", members.length, { note: `<span class="card-link">Lihat Anggota →</span>`, go: "membership" })}
-        ${statCard("Member Aktif", active, { note: pending ? `${pending} menunggu aktivasi` : "Semua akun terverifikasi" })}
+        ${statCard("Total Anggota", members.length, { note: `<span class="card-link">Lihat Anggota →</span>`, go: "membership" })}
+        ${statCard("Anggota Aktif", active, { note: pending ? `${pending} menunggu aktivasi` : "Semua akun terverifikasi" })}
         ${statCard("Dojang", s.dojang.length, { go: "dojang", note: "Klub & kontingen" })}
         ${statCard("Turnamen", s.tournaments.length, { go: "tournament", note: `${upcomingT.length} akan datang` })}
       </div>
@@ -67,7 +67,7 @@ Pages.dashboard = {
     const max = Math.max(1, ...counts.map(c => c[1]));
     return `<div class="belt-chart">${counts.map(([b, n]) => `
       <div class="belt-row"><span class="belt-dot belt-${esc(lc(b).replace(/\s+/g, "-"))}"></span><span class="belt-name">${esc(b)}</span>
-      <div class="belt-bar"><i style="width:${(n / max) * 100}%"></i></div><b>${n}</b></div>`).join("")}</div>`;
+      <div class="belt-bar"><i class="belt-${esc(lc(b).replace(/\s+/g, "-"))}" style="width:${(n / max) * 100}%"></i></div><b>${n}</b></div>`).join("")}</div>`;
   },
 
   coach(root, me) {
@@ -111,7 +111,7 @@ Pages.dashboard = {
       <div class="welcome"><h1>Selamat datang, ${esc(me.name)}</h1><p>Selamat berlatih dan tetap konsisten bersama Gun's Taekwondo.</p></div>
       ${unpaid.length ? `<div class="alert alert-danger" data-go="finance" role="button" tabindex="0">Anda memiliki <b>${unpaid.length} tagihan</b> belum lunas (${rupiah(unpaid.reduce((a, f) => a + Number(f.amount || 0), 0))}). Bayar sekarang →</div>` : ""}
       <div class="cards">
-        ${statCard("Status Membership", `<span class="stat-text">${esc(status.toUpperCase())}</span>`, { tone: status === "Aktif" ? "green" : "amber" })}
+        ${statCard("Status Keanggotaan", `<span class="stat-text">${esc(status.toUpperCase())}</span>`, { tone: status === "Aktif" ? "green" : "amber" })}
         ${statCard("Sabuk", `<span class="stat-text">${esc(me.belt || "Putih")}</span>`)}
         ${statCard("Dojang", `<span class="stat-text sm">${esc(Store.dojangName(me.contingentId))}</span>`)}
         ${statCard("Turnamen Diikuti", Store.tournamentsOf(me.email).length, { go: "tournament" })}

@@ -69,7 +69,7 @@ Pages.report = {
     const editable = canEdit && athlete && (me.role === "Admin" || Store.coachAthleteEmails().includes(lc(athlete.email)));
 
     root.innerHTML = `
-      <div class="hero"><div><div class="eyebrow">ATHLETE REPORT</div><h1>Raport Perkembangan Atlet</h1>
+      <div class="hero"><div><div class="eyebrow">Raport Atlet</div><h1>Raport Perkembangan Atlet</h1>
         <p>Penilaian berkala untuk memantau teknik, fisik, taktik, disiplin, mental, dan perkembangan atlet.</p></div>
         ${editable ? `<button class="btn btn-primary" id="newReport">+ Buat Raport</button>` : ""}</div>
       <div class="cards">
@@ -157,7 +157,7 @@ Pages.report = {
     if (!list.length || !athlete) return UI.toast("Belum ada raport yang dapat dicetak.", "warning", "Raport");
     const w = window.open("", "_blank", "width=900,height=800");
     if (!w) return UI.toast("Izinkan pop-up untuk mencetak raport.", "warning", "Raport");
-    const logo = new URL("assets/img/logo.svg", location.href).href;
+    const logo = new URL("assets/img/logo-192.png", location.href).href;
     w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Raport ${esc(athlete.name)}</title><style>
       body{font-family:Arial,sans-serif;padding:28px;color:#111}header{display:flex;gap:16px;align-items:center;border-bottom:3px solid #c1121f;padding-bottom:14px;margin-bottom:18px}
       header img{width:64px;height:64px}h1{margin:0;font-size:22px}.sub{color:#666}.who{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;font-size:13px}

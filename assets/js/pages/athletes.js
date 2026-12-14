@@ -36,11 +36,11 @@ Pages.athletes = {
     const upcomingT = Store.state.tournaments.filter(t => !["Selesai", "Dibatalkan"].includes(t.status)).length;
 
     root.innerHTML = `
-      <div class="hero"><div><div class="eyebrow">ATHLETE CENTER</div><h1>Manajemen Atlet</h1><p>Pusat pengelolaan profil, kesiapan latihan, kehadiran, dan perkembangan atlet.</p></div>
+      <div class="hero"><div><div class="eyebrow">Data Atlet</div><h1>Manajemen Atlet</h1><p>Pusat pengelolaan profil, kesiapan latihan, kehadiran, dan perkembangan atlet.</p></div>
         <button class="btn btn-primary" id="addAthlete">+ Tambah Atlet</button></div>
       <div class="cards">
         ${statCard("Total Atlet", all.length, { note: "Terdaftar di sistem" })}
-        ${statCard("Atlet Aktif", all.filter(a => (a.status || "Aktif") === "Aktif").length, { note: "Membership aktif" })}
+        ${statCard("Atlet Aktif", all.filter(a => (a.status || "Aktif") === "Aktif").length, { note: "Keanggotaan aktif" })}
         ${statCard("Kehadiran Rata-rata", avg + "%", { note: "Berdasarkan catatan kehadiran" })}
         ${statCard("Agenda Turnamen", upcomingT, { note: "Belum selesai", go: "tournament" })}
       </div>
@@ -83,7 +83,7 @@ Pages.athletes = {
       title: "Atlet Binaan Saya",
       actions: `<button class="btn btn-primary" id="pickAthletes">+ Pilih Atlet</button>`,
       filters: UI.field("Filter Dojang", `<select id="cDojang">${options(Store.state.dojang.map(d => [d.id, d.name]), f.coachDojang, "Semua Dojang")}</select>`),
-      head: ["Nama", "Sabuk", "Tinggi", "Berat", "Dojang", "Status Membership", "Kehadiran", "Aksi"],
+      head: ["Nama", "Sabuk", "Tinggi", "Berat", "Dojang", "Status Anggota", "Kehadiran", "Aksi"],
       body: list.length ? list.map(a => `<tr>
           <td><div class="person"><span class="avatar-sm">${esc(initials(a.name))}</span><div><strong>${esc(a.name)}</strong><small>${esc(a.email)}</small></div></div></td>
           <td>${esc(a.belt || "Putih")}</td><td>${a.height ? esc(a.height) + " cm" : "-"}</td><td>${a.weight ? esc(a.weight) + " kg" : "-"}</td>
@@ -145,7 +145,7 @@ Pages.athletes = {
     const canEdit = Store.me.role === "Admin" || Store.coachAthleteEmails().includes(lc(email));
 
     UI.modal({
-      title: "Detail Atlet", subtitle: "ATHLETE PROFILE", wide: true,
+      title: "Detail Atlet", subtitle: "Profil dan perkembangan atlet", wide: true,
       submit: canEdit ? "Simpan Perkembangan" : null, cancel: "Tutup",
       body: `
         <div class="profile-banner">

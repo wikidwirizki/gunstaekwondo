@@ -46,7 +46,7 @@ Pages.schedule = {
     }).join("");
 
     root.innerHTML = tableCard({
-      title: role === "Admin" ? "Training Scheduling" : "Jadwal Latihan Saya",
+      title: role === "Admin" ? "Jadwal Latihan" : "Jadwal Latihan Saya",
       actions: canEdit ? `<button class="btn btn-primary" id="addSchedule">+ Tambah Jadwal</button>` : "",
       filters: UI.field("Tampilkan", `<select id="sWhen">${options([["upcoming", "Akan datang"], ["past", "Sudah lewat"], ["all", "Semua"]], ScheduleFilter.when)}</select>`),
       head,

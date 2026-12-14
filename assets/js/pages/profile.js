@@ -16,7 +16,7 @@ Pages.profile = {
       rows.push(["Sabuk", me.belt || "Putih"], ["Tinggi Badan", me.height ? me.height + " cm" : "-"], ["Berat Badan", me.weight ? me.weight + " kg" : "-"]);
       rows.push(["Pelatih", Store.coachesOf(me.email).map(c => Store.userName(c)).join(", ") || "Belum ditentukan"]);
     }
-    if (me.role !== "Admin") rows.push(["Status Membership", { html: badge(me.status || "Aktif") }]);
+    if (me.role !== "Admin") rows.push(["Status Keanggotaan", { html: badge(me.status || "Aktif") }]);
     if (me.createdAt) rows.push(["Terdaftar sejak", fmtDate(me.createdAt)]);
 
     root.innerHTML = `
