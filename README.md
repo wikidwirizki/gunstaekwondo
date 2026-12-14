@@ -20,6 +20,10 @@ Academy dan admin-nya dikelola oleh **Super Admin**.
 - **Tautan pendaftaran:** `https://situs-anda/?a=KODE&daftar` membuka formulir daftar dengan academy
   terpilih dan logo academy tersebut. Tanpa `?a=`, calon anggota memilih academy dari daftar.
 - **Academy nonaktif:** semua akunnya tidak bisa login dan academy tidak muncul di formulir daftar; data tetap tersimpan.
+- **Identitas platform netral.** Halaman login (tanpa `?a=`), pemasangan awal, dan panel Super Admin memakai
+  nama & logo platform: `app_name`, `app_tagline`, `app_logo` di `config.php` (bawaan: "Sistem Manajemen
+  Taekwondo" dengan logo `assets/img/platform-logo.svg`). Logo tiap academy diunggah lewat menu Academy /
+  Profil Academy, lalu dipakai di sidebar, halaman login `?a=kode`, dan kop raport.
 - Sidebar menampilkan nama & logo academy pengguna yang login (inisial bila belum ada logo).
 - **Admin academy** punya menu **Profil Academy**: ubah nama, kota, dan telepon academy; unggah/hapus
   logo; salin tautan pendaftaran. Kode academy dan status aktif tetap diatur Super Admin.
@@ -58,7 +62,7 @@ assets/js/core.js       Utilitas, Store (state + perubahan per baris), Remote (d
 assets/js/app.js        Pemasangan awal, login/daftar/pemulihan, menu per peran, routing, topbar
 assets/js/pages/*.js    Halaman: dashboard, athletes, membership (+dojang), schedule (+attendance),
                         tournament, finance, report, profile, academies (Super Admin)
-assets/img/             Logo dojang (logo.webp, logo-192.png, favicon.png)
+assets/img/             Logo platform (platform-logo.svg, platform-192.png, platform-favicon.png) & logo Gun's (logo.webp, logo-192.png)
 api.php                 REST API (JSON)
 server/bootstrap.php    Konfigurasi, sesi, respons JSON (gzip)
 server/db.php           PDO, skema tabel, migrasi otomatis, pembatasan per academy, validasi entitas

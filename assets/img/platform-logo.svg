@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Logo Sistem Manajemen Taekwondo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#1e3a8a"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="62" fill="#fff"/>
+  <circle cx="64" cy="64" r="58" fill="url(#bg)"/>
+  <circle cx="64" cy="64" r="50" fill="none" stroke="#facc15" stroke-width="3"/>
+  <!-- sabuk melingkar -->
+  <path d="M16 58 Q64 70 112 58 L112 72 Q64 84 16 72 Z" fill="#111827"/>
+  <path d="M16 62 Q64 74 112 62" fill="none" stroke="#dc2626" stroke-width="2.5"/>
+  <!-- ujung sabuk -->
+  <path d="M58 76 L44 108 L54 111 L64 82 Z" fill="#111827"/>
+  <path d="M70 76 L84 108 L74 111 L64 82 Z" fill="#111827"/>
+  <path d="M46.5 102 L55 104.5 M81.5 102 L73 104.5" stroke="#facc15" stroke-width="2.5"/>
+  <!-- simpul -->
+  <rect x="51" y="58" width="26" height="24" rx="5" fill="#1f2937" stroke="#fff" stroke-width="2.5"/>
+  <path d="M55 64 Q64 72 73 64 M55 76 Q64 68 73 76" fill="none" stroke="#4b5563" stroke-width="2"/>
+  <!-- bintang -->
+  <path d="M64 22 L68.2 33.6 L80.4 33.9 L70.8 41.3 L74.2 53 L64 46.1 L53.8 53 L57.2 41.3 L47.6 33.9 L59.8 33.6 Z" fill="#facc15"/>
+</svg>

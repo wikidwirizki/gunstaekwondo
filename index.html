@@ -8,9 +8,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>Gun's Taekwondo — Sistem Manajemen Dojang</title>
-<link rel="icon" href="assets/img/favicon.png" type="image/png">
-<link rel="apple-touch-icon" href="assets/img/logo-192.png">
+<title>Sistem Manajemen Taekwondo</title>
+<link rel="icon" href="assets/img/platform-logo.svg" type="image/svg+xml">
+<link rel="icon" href="assets/img/platform-favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/img/platform-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -21,9 +22,9 @@
 <!-- ============ Lapisan sistem ============ -->
 <div id="gtSplash" role="status" aria-live="polite">
   <div class="gt-splash-inner">
-    <img class="gt-logo gt-logo-xl" src="assets/img/logo.webp" alt="Logo Gun's Taekwondo">
-    <div class="gt-splash-title">GUN'S TAEKWONDO</div>
-    <div class="gt-splash-sub">Sistem Manajemen Atlet &amp; Dojang</div>
+    <img class="gt-logo gt-logo-xl" src="assets/img/platform-logo.svg" alt="">
+    <div class="gt-splash-title">SISTEM MANAJEMEN TAEKWONDO</div>
+    <div class="gt-splash-sub">Atlet, latihan, kehadiran &amp; iuran</div>
     <div class="gt-splash-loader" aria-hidden="true"><span></span></div>
   </div>
 </div>
@@ -58,9 +59,9 @@
 <div id="loginScreen" class="auth-screen hidden">
   <div class="auth-box">
     <div class="auth-brand">
-      <img class="gt-logo gt-logo-lg" data-brand-logo src="assets/img/logo.webp" alt="Logo">
+      <img class="gt-logo gt-logo-lg" data-brand-logo src="assets/img/platform-logo.svg" alt="Logo">
       <h1>Selamat datang</h1>
-      <p>Masuk ke <span data-brand-name>Gun's Taekwondo</span></p>
+      <p>Masuk ke <span data-brand-name>Sistem Manajemen Taekwondo</span></p>
     </div>
     <div id="loginError" class="auth-error hidden"></div>
     <form id="loginForm" novalidate>
@@ -91,7 +92,7 @@
 <div id="registerScreen" class="auth-screen hidden">
   <div class="auth-box">
     <div class="auth-brand">
-      <img class="gt-logo gt-logo-lg" data-brand-logo src="assets/img/logo.webp" alt="Logo">
+      <img class="gt-logo gt-logo-lg" data-brand-logo src="assets/img/platform-logo.svg" alt="Logo">
       <h1>Daftar Akun</h1>
       <p>Untuk atlet dan pelatih</p>
     </div>
@@ -121,7 +122,7 @@
 <div id="setupScreen" class="auth-screen hidden">
   <div class="auth-box">
     <div class="auth-brand">
-      <img class="gt-logo gt-logo-lg" data-brand-logo src="assets/img/logo.webp" alt="Logo">
+      <img class="gt-logo gt-logo-lg" data-brand-logo src="assets/img/platform-logo.svg" alt="Logo">
       <h1>Pemasangan Awal</h1>
       <p>Buat akun <b>Super Admin</b> untuk mengelola academy dan admin.</p>
     </div>
@@ -151,7 +152,7 @@
 <div id="serverScreen" class="auth-screen hidden">
   <div class="auth-box">
     <div class="auth-brand">
-      <img class="gt-logo gt-logo-lg" src="assets/img/logo.webp" alt="Logo">
+      <img class="gt-logo gt-logo-lg" src="assets/img/platform-logo.svg" alt="Logo">
       <h1>Server tidak dapat dihubungi</h1>
       <p id="serverMessage">Periksa koneksi internet Anda, lalu coba lagi.</p>
     </div>
@@ -164,9 +165,9 @@
 <div id="recoveryScreen" class="auth-screen hidden">
   <div class="auth-box">
     <div class="auth-brand">
-      <img class="gt-logo gt-logo-lg" data-brand-logo src="assets/img/logo.webp" alt="Logo">
+      <img class="gt-logo gt-logo-lg" data-brand-logo src="assets/img/platform-logo.svg" alt="Logo">
       <h1>Pemulihan Akun</h1>
-      <p data-brand-name>Gun's Taekwondo</p>
+      <p data-brand-name>Sistem Manajemen Taekwondo</p>
     </div>
     <div class="tabs">
       <button type="button" class="tab active" data-recovery="password">Reset Password</button>
@@ -204,9 +205,9 @@
 <div id="app" class="app hidden">
   <aside id="sidebar" class="sidebar">
     <div class="sidebar-brand">
-      <img class="gt-logo gt-logo-sm" id="sideBrandLogo" src="assets/img/logo-192.png" alt="">
+      <img class="gt-logo gt-logo-sm" id="sideBrandLogo" src="assets/img/platform-logo.svg" alt="">
       <span class="brand-initials hidden" id="sideBrandInitials"></span>
-      <div><h2 id="sideBrandName">Gun's Taekwondo</h2><p id="sideBrandSub">Sistem Manajemen Dojang</p></div>
+      <div><h2 id="sideBrandName">Sistem Manajemen Taekwondo</h2><p id="sideBrandSub"></p></div>
     </div>
     <div class="user-mini">
       <span class="user-mini-avatar" id="sideUserAvatar">U</span>
@@ -218,7 +219,7 @@
 
   <div class="main">
     <div class="mobile-bar">
-      <div class="mobile-brand"><img class="gt-logo gt-logo-xs" id="mobileBrandLogo" src="assets/img/logo-192.png" alt=""><b id="mobileBrandName">Gun's Taekwondo</b></div>
+      <div class="mobile-brand"><img class="gt-logo gt-logo-xs" id="mobileBrandLogo" src="assets/img/platform-logo.svg" alt=""><b id="mobileBrandName">Sistem Manajemen Taekwondo</b></div>
       <button type="button" id="menuToggle" aria-label="Buka menu"><span data-icon="menu"></span></button>
     </div>
 

@@ -343,7 +343,7 @@ function assign_legacy_academy(PDO $pdo): void
     if (!$id) {
         $id = 'academy-' . bin2hex(random_bytes(6));
         $pdo->prepare('INSERT INTO academies (id,name,slug,city,phone,logo,status,created_at,version,updated_at) VALUES (?,?,?,?,?,?,?,?,1,?)')
-            ->execute([$id, $cfg['legacy_academy_name'], $cfg['legacy_academy_slug'], '', '', $cfg['app_logo'], 'Aktif', now(), now()]);
+            ->execute([$id, $cfg['legacy_academy_name'], $cfg['legacy_academy_slug'], '', '', $cfg['legacy_academy_logo'], 'Aktif', now(), now()]);
     }
     $pdo->prepare("UPDATE users SET academy_id = ? WHERE academy_id = '' AND role <> 'Super Admin'")->execute([$id]);
     foreach (TENANT_TABLES as $t) {

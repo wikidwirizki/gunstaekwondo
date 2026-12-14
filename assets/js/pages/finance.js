@@ -72,7 +72,7 @@ Pages.finance = {
     const months = txE.data ? txE.data.months : (f.txMonth ? [f.txMonth] : []);
 
     root.innerHTML = `
-      <div class="welcome"><h1>Manajemen Keuangan</h1><p>Kelola iuran member, pemasukan, pengeluaran, dan saldo Gun's Taekwondo.</p></div>
+      <div class="welcome"><h1>Manajemen Keuangan</h1><p>Kelola iuran member, pemasukan, pengeluaran, dan saldo ${esc(Store.academy?.name || "academy")}.</p></div>
       <div class="cards">
         ${statCard("Total Pemasukan", rupiah(fin.income), { note: "Seluruh pemasukan tercatat", tone: "green" })}
         ${statCard("Total Pengeluaran", rupiah(fin.expense), { note: "Seluruh pengeluaran tercatat", tone: "red" })}

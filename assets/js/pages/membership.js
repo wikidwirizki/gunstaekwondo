@@ -128,7 +128,7 @@ Pages.dojang = {
   form(d) {
     UI.modal({
       title: d ? "Edit Dojang" : "Tambah Dojang",
-      body: `${UI.field("Nama Dojang", `<input name="name" placeholder="Contoh: Gun's Taekwondo Bintaro" value="${esc(d?.name || "")}" required>`)}
+      body: `${UI.field("Nama Dojang", `<input name="name" placeholder="Contoh: Dojang Bintaro" value="${esc(d?.name || "")}" required>`)}
         ${UI.field("Daerah / Asal", `<input name="region" placeholder="Contoh: Tangerang Selatan" value="${esc(d?.region || "")}">`)}
         ${UI.field("Keterangan", `<textarea name="description" rows="3" placeholder="Alamat, jadwal tetap, atau catatan lain">${esc(d?.description || "")}</textarea>`)}`,
       async onSubmit(form, data) {

@@ -6,7 +6,7 @@
 
 const APP = {
   name: "Sistem Manajemen Dojang", // diganti nama academy setelah login
-  short: "GUN'S TAEKWONDO",
+  short: "SISTEM MANAJEMEN TAEKWONDO",
   tagline: "Management System",
   api: "api.php",
   belts: ["Putih", "Kuning", "Hijau", "Biru", "Merah", "Merah Strip Hitam", "Hitam"],

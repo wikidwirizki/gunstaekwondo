@@ -157,7 +157,8 @@ Pages.report = {
     if (!list.length || !athlete) return UI.toast("Belum ada raport yang dapat dicetak.", "warning", "Raport");
     const w = window.open("", "_blank", "width=900,height=800");
     if (!w) return UI.toast("Izinkan pop-up untuk mencetak raport.", "warning", "Raport");
-    const logo = new URL("assets/img/logo-192.png", location.href).href;
+    // Kop raport memakai logo academy (bila ada).
+    const logo = Store.academy?.logo ? new URL(Store.academy.logo, location.href).href : "";
     w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Raport ${esc(athlete.name)}</title><style>
       body{font-family:Arial,sans-serif;padding:28px;color:#111}header{display:flex;gap:16px;align-items:center;border-bottom:3px solid #c1121f;padding-bottom:14px;margin-bottom:18px}
       header img{width:64px;height:64px}h1{margin:0;font-size:22px}.sub{color:#666}.who{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;font-size:13px}
@@ -168,7 +169,7 @@ Pages.report = {
       .report-notes{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:0 18px 18px}.report-note-box{border:1px solid #ddd;border-radius:10px;padding:12px}.report-note-box p{white-space:pre-wrap;line-height:1.5;margin:6px 0 0}
       .sign{display:flex;justify-content:space-between;margin-top:40px;font-size:13px}.sign div{text-align:center;width:200px}.sign span{display:block;margin-top:60px;border-top:1px solid #111;padding-top:4px}
     </style></head><body>
-      <header><img src="${esc(logo)}" alt=""><div><h1>${esc(APP.name)}</h1><div class="sub">Raport Perkembangan Atlet</div></div></header>
+      <header>${logo ? `<img src="${esc(logo)}" alt="">` : ""}<div><h1>${esc(APP.name)}</h1><div class="sub">Raport Perkembangan Atlet</div></div></header>
       <div class="who"><div>Nama<b>${esc(athlete.name)}</b></div><div>Sabuk<b>${esc(athlete.belt || "Putih")}</b></div><div>Dojang<b>${esc(Store.dojangName(athlete.contingentId))}</b></div><div>Dicetak<b>${esc(fmtDate(today()))}</b></div></div>
       ${list.map(r => reportCardHTML(r, athlete)).join("")}
       <div class="sign"><div>Atlet / Orang Tua<span>${esc(athlete.name)}</span></div><div>Pelatih<span>${esc(list[0].coachName || "")}</span></div></div>

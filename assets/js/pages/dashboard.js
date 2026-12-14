@@ -37,7 +37,7 @@ Pages.dashboard = {
     const upcomingT = s.tournaments.filter(t => !["Selesai", "Dibatalkan"].includes(t.status)).sort((a, b) => String(a.date).localeCompare(b.date));
 
     root.innerHTML = `
-      <div class="welcome"><h1>Selamat datang, ${esc(me.name)}</h1><p>Kelola kegiatan Gun's Taekwondo melalui sistem ini.</p></div>
+      <div class="welcome"><h1>Selamat datang, ${esc(me.name)}</h1><p>Kelola kegiatan ${esc(Store.academy?.name || "academy")} melalui sistem ini.</p></div>
       <div class="cards">
         ${statCard("Total Anggota", members.length, { note: `<span class="card-link">Lihat Anggota →</span>`, go: "membership" })}
         ${statCard("Anggota Aktif", active, { note: pending ? `${pending} menunggu aktivasi` : "Semua akun terverifikasi" })}
@@ -108,7 +108,7 @@ Pages.dashboard = {
     const status = me.status || "Aktif";
 
     root.innerHTML = `
-      <div class="welcome"><h1>Selamat datang, ${esc(me.name)}</h1><p>Selamat berlatih dan tetap konsisten bersama Gun's Taekwondo.</p></div>
+      <div class="welcome"><h1>Selamat datang, ${esc(me.name)}</h1><p>Selamat berlatih dan tetap konsisten bersama ${esc(Store.academy?.name || "academy Anda")}.</p></div>
       ${unpaid.length ? `<div class="alert alert-danger" data-go="finance" role="button" tabindex="0">Anda memiliki <b>${unpaid.length} tagihan</b> belum lunas (${rupiah(unpaid.reduce((a, f) => a + Number(f.amount || 0), 0))}). Bayar sekarang →</div>` : ""}
       <div class="cards">
         ${statCard("Status Keanggotaan", `<span class="stat-text">${esc(status.toUpperCase())}</span>`, { tone: status === "Aktif" ? "green" : "amber" })}

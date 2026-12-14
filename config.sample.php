@@ -19,10 +19,11 @@ return [
     // 'db_pass' => 'ganti-password-ini',
 
     // ---- Aplikasi -------------------------------------------------------
-    // Nama & logo platform (tampil di halaman login sebelum academy diketahui).
-    'app_name'    => "Gun's Taekwondo",
-    'app_tagline' => 'Sistem Manajemen Dojang',
-    'app_logo' => 'assets/img/logo.webp',
+    // Identitas platform: tampil di halaman login (tanpa ?a=kode), pemasangan awal,
+    // dan panel Super Admin. Setelah login, setiap pengguna melihat nama & logo academy-nya.
+    'app_name'    => 'Sistem Manajemen Taekwondo',
+    'app_tagline' => 'Untuk academy & dojang taekwondo',
+    'app_logo'    => 'assets/img/platform-logo.svg',
 
     // Kunci pemasangan. Saat database masih kosong, halaman pertama meminta
     // pembuatan akun Super Admin. Isi kunci ini di hosting publik agar hanya

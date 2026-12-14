@@ -114,13 +114,13 @@ const App = {
 
   /** Nama & logo di layar login: academy dari tautan, atau identitas platform. */
   applyBrand() {
-    const app = Store.info?.app || { name: APP.name, logo: "assets/img/logo.webp" };
+    const app = Store.info?.app || { name: APP.name, logo: "assets/img/platform-logo.svg" };
     const a = this.linkedAcademy();
     const name = a ? a.name : app.name;
-    const logo = (a && a.logo) || app.logo || "assets/img/logo.webp";
+    const logo = (a && a.logo) || app.logo || "assets/img/platform-logo.svg";
     $$("[data-brand-name]").forEach(el => { el.textContent = name; });
     $$("[data-brand-logo]").forEach(el => { el.src = logo; el.alt = "Logo " + name; });
-    document.title = `${name} — ${app.tagline || "Sistem Manajemen Dojang"}`;
+    document.title = a ? `${name} — ${app.name}` : name;
   },
 
   /** Pilihan academy di formulir pendaftaran. */
@@ -304,7 +304,7 @@ const App = {
     const app = Store.info?.app || {};
     const a = Store.academy;
     const name = a ? a.name : app.name || "Sistem Manajemen Dojang";
-    const sub = a ? (a.city || app.tagline || "Sistem Manajemen Dojang") : "Panel Super Admin";
+    const sub = a ? (a.city || app.name || "") : "Panel Super Admin";
     const logo = a ? a.logo : app.logo;
     APP.name = name;
     $("#sideBrandName").textContent = name;
