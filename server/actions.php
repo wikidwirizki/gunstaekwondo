@@ -7,6 +7,9 @@ declare(strict_types=1);
  * Setiap aksi mengubah satu (atau sedikit) baris lalu mengembalikan `changes`:
  *   { schedules: {upsert: [...], remove: [id]}, attendanceSummary: {email: {...}}, ... }
  * Klien cukup menerapkan perubahan itu ke datanya, tanpa memuat ulang semua data.
+ *
+ * Semua data dibatasi ke academy pengguna (tenant()). entity_* dan paged() sudah
+ * melakukannya; kueri manual di bawah wajib menyertakan `academy_id = ?`.
  */
 
 /* ============================================================== helpers */
@@ -23,12 +26,12 @@ function is_admin(array $me): bool
 
 function coach_athletes_of(string $coach): array
 {
-    return q('SELECT athlete_email FROM coach_athletes WHERE coach_email = ?', [lower($coach)])->fetchAll(PDO::FETCH_COLUMN);
+    return q('SELECT athlete_email FROM coach_athletes WHERE coach_email = ? AND academy_id = ?', [lower($coach), tenant()])->fetchAll(PDO::FETCH_COLUMN);
 }
 
 function coaches_of(string $athlete): array
 {
-    return q('SELECT coach_email FROM coach_athletes WHERE athlete_email = ?', [lower($athlete)])->fetchAll(PDO::FETCH_COLUMN);
+    return q('SELECT coach_email FROM coach_athletes WHERE athlete_email = ? AND academy_id = ?', [lower($athlete), tenant()])->fetchAll(PDO::FETCH_COLUMN);
 }
 
 /** Email atlet yang boleh dilihat/dikelola pengguna ini; null = semua (Admin). */
@@ -77,7 +80,7 @@ function require_admin(array $me): void
 
 function require_athlete_user(string $email): array
 {
-    $u = user_find($email);
+    $u = user_in_tenant($email);
     if (!$u || $u['role'] !== 'Atlet') {
         fail('Atlet tidak ditemukan.', 404);
     }
@@ -172,13 +175,14 @@ function state_for(array $me): array
 
     // Jadwal: 30 hari terakhir dan seterusnya. Jadwal lama dimuat lewat schedules_list.
     $since = gmdate('Y-m-d', time() - 30 * 86400);
-    $schedules = rows_out('schedules', q('SELECT * FROM schedules WHERE date >= ? ORDER BY date, time', [$since])->fetchAll());
+    $acad = tenant();
+    $schedules = rows_out('schedules', q('SELECT * FROM schedules WHERE academy_id = ? AND date >= ? ORDER BY date, time', [$acad, $since])->fetchAll());
 
     // Turnamen + peserta (atlet: hanya keikutsertaannya sendiri).
-    $tournaments = rows_out('tournaments', q('SELECT * FROM tournaments ORDER BY date DESC')->fetchAll());
+    $tournaments = rows_out('tournaments', q('SELECT * FROM tournaments WHERE academy_id = ? ORDER BY date DESC', [$acad])->fetchAll());
     $pRows = $role === 'Atlet'
-        ? q('SELECT * FROM tournament_participants WHERE athlete_email = ?', [$email])->fetchAll()
-        : q('SELECT * FROM tournament_participants')->fetchAll();
+        ? q('SELECT * FROM tournament_participants WHERE academy_id = ? AND athlete_email = ?', [$acad, $email])->fetchAll()
+        : q('SELECT * FROM tournament_participants WHERE academy_id = ?', [$acad])->fetchAll();
     $byT = [];
     foreach (rows_out('participants', $pRows) as $p) {
         $byT[$p['tournamentId']][] = $p;
@@ -191,19 +195,19 @@ function state_for(array $me): array
     // Relasi pelatih–atlet.
     $map = [];
     $caRows = $role === 'Atlet'
-        ? q('SELECT * FROM coach_athletes WHERE athlete_email = ?', [$email])->fetchAll()
-        : q('SELECT * FROM coach_athletes')->fetchAll();
+        ? q('SELECT * FROM coach_athletes WHERE academy_id = ? AND athlete_email = ?', [$acad, $email])->fetchAll()
+        : q('SELECT * FROM coach_athletes WHERE academy_id = ?', [$acad])->fetchAll();
     foreach ($caRows as $r) {
         $map[$r['coach_email']][] = $r['athlete_email'];
     }
 
     // Iuran yang belum lunas saja.
     [$feeWhere, $feeParams] = scope_where('member_email', $scope);
-    $fees = rows_out('fees', q("SELECT * FROM fees WHERE status <> 'Lunas' AND $feeWhere ORDER BY due_date", $feeParams)->fetchAll());
+    $fees = rows_out('fees', q("SELECT * FROM fees WHERE academy_id = ? AND status <> 'Lunas' AND $feeWhere ORDER BY due_date", array_merge([$acad], $feeParams))->fetchAll());
 
     $state = [
         'users'             => $users,
-        'dojang'            => rows_out('dojang', q('SELECT * FROM dojang ORDER BY name')->fetchAll()),
+        'dojang'            => rows_out('dojang', q('SELECT * FROM dojang WHERE academy_id = ? ORDER BY name', [$acad])->fetchAll()),
         'schedules'         => $schedules,
         'scheduleSince'     => $since,
         'tournaments'       => $tournaments,
@@ -219,11 +223,11 @@ function state_for(array $me): array
     return $state;
 }
 
-/** WHERE untuk membatasi kolom email ke daftar; null = tanpa batas. */
+/** WHERE untuk membatasi kolom email ke daftar; null = semua di academy ini. */
 function scope_where(string $col, ?array $scope): array
 {
     if ($scope === null) {
-        return ['1=1', []];
+        return ['academy_id = ?', [tenant()]];
     }
     [$in, $params] = in_list($scope);
     return ["$col IN $in", $params];
@@ -275,8 +279,8 @@ function finance_totals(): array
     $r = q("SELECT
               COALESCE(SUM(CASE WHEN type = 'Pemasukan' THEN amount ELSE 0 END), 0) AS income,
               COALESCE(SUM(CASE WHEN type = 'Pengeluaran' THEN amount ELSE 0 END), 0) AS expense
-            FROM transactions")->fetch();
-    $f = q("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total FROM fees WHERE status <> 'Lunas'")->fetch();
+            FROM transactions WHERE academy_id = ?", [tenant()])->fetch();
+    $f = q("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total FROM fees WHERE academy_id = ? AND status <> 'Lunas'", [tenant()])->fetch();
     return ['income' => (int)$r['income'], 'expense' => (int)$r['expense'], 'unpaidCount' => (int)$f['n'], 'unpaidAmount' => (int)$f['total']];
 }
 
@@ -287,7 +291,7 @@ function act_dojang_save(array $me, array $b): never
     require_admin($me);
     $cols = fields_in('dojang', $b);
     $id = str_param($b, 'id', 64);
-    $dup = q('SELECT id FROM dojang WHERE LOWER(name) = ? AND id <> ?', [lower($cols['name']), $id])->fetchColumn();
+    $dup = q('SELECT id FROM dojang WHERE academy_id = ? AND LOWER(name) = ? AND id <> ?', [tenant(), lower($cols['name']), $id])->fetchColumn();
     if ($dup) {
         fail('Nama dojang sudah dipakai.', 409);
     }
@@ -301,8 +305,8 @@ function act_dojang_delete(array $me, array $b): never
     $id = str_param($b, 'id', 64);
     tx(function () use ($id, $b) {
         entity_delete('dojang', $id, version_of($b));
-        q("UPDATE users SET contingent_id = '' WHERE contingent_id = ?", [$id]);
-        q("UPDATE schedules SET contingent_id = '' WHERE contingent_id = ?", [$id]);
+        q("UPDATE users SET contingent_id = '' WHERE contingent_id = ? AND academy_id = ?", [$id, tenant()]);
+        q("UPDATE schedules SET contingent_id = '' WHERE contingent_id = ? AND academy_id = ?", [$id, tenant()]);
     });
     (new Changes())->remove('dojang', $id)->set('users', users_all())->out($me);
 }
@@ -316,7 +320,7 @@ function act_schedule_save(array $me, array $b): never
         $b['coachEmail'] = lower($me['email']);
     }
     $cols = fields_in('schedules', $b);
-    $coach = user_find($cols['coach_email']);
+    $coach = user_in_tenant($cols['coach_email']);
     if (!$coach || $coach['role'] !== 'Pelatih') {
         fail('Pelatih tidak ditemukan.', 422);
     }
@@ -350,10 +354,10 @@ function act_schedule_delete(array $me, array $b): never
     if ($me['role'] === 'Pelatih' && $old['coach_email'] !== lower($me['email'])) {
         fail('Anda hanya dapat menghapus jadwal Anda sendiri.', 403);
     }
-    $emails = q('SELECT DISTINCT athlete_email FROM attendance WHERE schedule_id = ?', [$id])->fetchAll(PDO::FETCH_COLUMN);
+    $emails = q('SELECT DISTINCT athlete_email FROM attendance WHERE schedule_id = ? AND academy_id = ?', [$id, tenant()])->fetchAll(PDO::FETCH_COLUMN);
     tx(function () use ($id, $b) {
         entity_delete('schedules', $id, version_of($b));
-        q('DELETE FROM attendance WHERE schedule_id = ?', [$id]);
+        q('DELETE FROM attendance WHERE schedule_id = ? AND academy_id = ?', [$id, tenant()]);
     });
     $c = (new Changes())->remove('schedules', $id);
     if ($emails) {
@@ -394,7 +398,7 @@ function act_schedules_list(array $me, array $b): never
 function tournament_out(string $id): array
 {
     $t = row_out('tournaments', entity_find('tournaments', $id));
-    $t['participants'] = rows_out('participants', q('SELECT * FROM tournament_participants WHERE tournament_id = ?', [$id])->fetchAll());
+    $t['participants'] = rows_out('participants', q('SELECT * FROM tournament_participants WHERE tournament_id = ? AND academy_id = ?', [$id, tenant()])->fetchAll());
     return $t;
 }
 
@@ -413,7 +417,7 @@ function act_tournament_delete(array $me, array $b): never
     $id = str_param($b, 'id', 64);
     tx(function () use ($id, $b) {
         entity_delete('tournaments', $id, version_of($b));
-        q('DELETE FROM tournament_participants WHERE tournament_id = ?', [$id]);
+        q('DELETE FROM tournament_participants WHERE tournament_id = ? AND academy_id = ?', [$id, tenant()]);
     });
     (new Changes())->remove('tournaments', $id)->out($me);
 }
@@ -448,28 +452,28 @@ function act_coach_athletes_set(array $me, array $b): never
 {
     require_staff($me);
     $coach = is_admin($me) ? lower($b['coach'] ?? '') : lower($me['email']);
-    $c = user_find($coach);
+    $c = user_in_tenant($coach);
     if (!$c || $c['role'] !== 'Pelatih') {
         fail('Pelatih tidak ditemukan.', 422);
     }
     $list = array_values(array_unique(array_map('lower', array_filter((array)($b['athletes'] ?? []), 'is_string'))));
     [$in, $params] = in_list($list);
-    $valid = $list ? q("SELECT email FROM users WHERE role = 'Atlet' AND email IN $in", $params)->fetchAll(PDO::FETCH_COLUMN) : [];
+    $valid = $list ? q("SELECT email FROM users WHERE academy_id = ? AND role = 'Atlet' AND email IN $in", array_merge([tenant()], $params))->fetchAll(PDO::FETCH_COLUMN) : [];
     tx(function () use ($coach, $valid) {
-        q('DELETE FROM coach_athletes WHERE coach_email = ?', [$coach]);
+        q('DELETE FROM coach_athletes WHERE coach_email = ? AND academy_id = ?', [$coach, tenant()]);
         foreach ($valid as $a) {
-            q('INSERT INTO coach_athletes (coach_email, athlete_email) VALUES (?, ?)', [$coach, $a]);
+            q('INSERT INTO coach_athletes (coach_email, athlete_email, academy_id) VALUES (?, ?, ?)', [$coach, $a, tenant()]);
         }
     });
     $map = new stdClass();
-    foreach (q('SELECT * FROM coach_athletes')->fetchAll() as $r) {
+    foreach (q('SELECT * FROM coach_athletes WHERE academy_id = ?', [tenant()])->fetchAll() as $r) {
         $map->{$r['coach_email']}[] = $r['athlete_email'];
     }
     $changes = (new Changes())->set('coach_athletes', $map)->summary($valid);
     // Pelatih kini boleh melihat iuran, catatan & raport atlet barunya.
     if (!is_admin($me)) {
         [$in, $params] = in_list($valid);
-        $changes->set('fees', ['replace' => rows_out('fees', q("SELECT * FROM fees WHERE status <> 'Lunas' AND member_email IN $in", $params)->fetchAll())]);
+        $changes->set('fees', ['replace' => rows_out('fees', q("SELECT * FROM fees WHERE academy_id = ? AND status <> 'Lunas' AND member_email IN $in", array_merge([tenant()], $params))->fetchAll())]);
         $changes->set('athlete_notes', notes_for($valid) ?: new stdClass());
         $changes->set('lastAssessments', last_assessments($valid) ?: new stdClass());
     }
@@ -499,14 +503,14 @@ function act_attendance_list(array $me, array $b): never
         $email = lower($b['athlete']);
         require_athlete_access($me, $email);
         $limit = max(1, min(100, (int)($b['limit'] ?? 20)));
-        $rows = q("SELECT * FROM attendance WHERE athlete_email = ? ORDER BY date DESC LIMIT $limit", [$email])->fetchAll();
+        $rows = q("SELECT * FROM attendance WHERE academy_id = ? AND athlete_email = ? ORDER BY date DESC LIMIT $limit", [tenant(), $email])->fetchAll();
         ok(['items' => rows_out('attendance', $rows)]);
     }
     require_staff($me);
     $sid = str_param($b, 'scheduleId', 64);
     $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($b['date'] ?? '')) ? $b['date'] : gmdate('Y-m-d');
     [$where, $params] = scope_where('athlete_email', athlete_scope($me));
-    $rows = q("SELECT * FROM attendance WHERE schedule_id = ? AND date = ? AND $where", array_merge([$sid, $date], $params))->fetchAll();
+    $rows = q("SELECT * FROM attendance WHERE academy_id = ? AND schedule_id = ? AND date = ? AND $where", array_merge([tenant(), $sid, $date], $params))->fetchAll();
     ok(['items' => rows_out('attendance', $rows)]);
 }
 
@@ -533,7 +537,7 @@ function act_attendance_set(array $me, array $b): never
                 fail('Status kehadiran tidak valid.', 422);
             }
             require_manage_athlete($me, $email);
-            $id = q('SELECT id FROM attendance WHERE schedule_id = ? AND date = ? AND athlete_email = ?', [$sid, $date, $email])->fetchColumn();
+            $id = q('SELECT id FROM attendance WHERE academy_id = ? AND schedule_id = ? AND date = ? AND athlete_email = ?', [tenant(), $sid, $date, $email])->fetchColumn();
             $cols = ['schedule_id' => $sid, 'athlete_email' => $email, 'date' => $date, 'status' => $status, 'updated_by' => lower($me['email'])];
             $row = $id ? entity_update('attendance', (string)$id, $cols, null) : entity_insert('attendance', $cols, new_id('att-'));
             $saved[] = row_out('attendance', $row) + ['updatedAt' => $row['updated_at']];
@@ -555,7 +559,7 @@ function ensure_fee_tx(array $fee, Changes $c): void
     if ($fee['status'] !== 'Lunas') {
         return;
     }
-    if (q('SELECT 1 FROM transactions WHERE fee_id = ?', [$fee['id']])->fetchColumn()) {
+    if (q('SELECT 1 FROM transactions WHERE fee_id = ? AND academy_id = ?', [$fee['id'], tenant()])->fetchColumn()) {
         return;
     }
     $u = user_find($fee['member_email']);
@@ -569,9 +573,9 @@ function ensure_fee_tx(array $fee, Changes $c): void
 
 function remove_fee_tx(string $feeId, Changes $c): void
 {
-    $id = q('SELECT id FROM transactions WHERE fee_id = ?', [$feeId])->fetchColumn();
+    $id = q('SELECT id FROM transactions WHERE fee_id = ? AND academy_id = ?', [$feeId, tenant()])->fetchColumn();
     if ($id) {
-        q('DELETE FROM transactions WHERE id = ?', [$id]);
+        q('DELETE FROM transactions WHERE id = ? AND academy_id = ?', [$id, tenant()]);
         $c->remove('transactions', (string)$id);
     }
 }
@@ -581,7 +585,7 @@ function act_fee_save(array $me, array $b): never
     require_admin($me);
     $id = str_param($b, 'id', 64);
     $cols = fields_in('fees', $b, (bool)$id);
-    if (isset($cols['member_email']) && !user_find($cols['member_email'])) {
+    if (isset($cols['member_email']) && !user_in_tenant($cols['member_email'])) {
         fail('Member tidak ditemukan.', 422);
     }
     if (($cols['status'] ?? '') === 'Lunas' && empty($cols['paid_date'])) {
@@ -613,14 +617,14 @@ function act_fee_bulk(array $me, array $b): never
 {
     require_admin($me);
     $base = fields_in('fees', ['memberEmail' => 'x@x.id', 'status' => 'Belum Lunas'] + $b);
-    $params = [];
-    $sql = "SELECT email FROM users WHERE role = 'Atlet' AND status = 'Aktif'";
+    $params = [tenant()];
+    $sql = "SELECT email FROM users WHERE academy_id = ? AND role = 'Atlet' AND status = 'Aktif'";
     if (!empty($b['dojang'])) {
         $sql .= ' AND contingent_id = ?';
         $params[] = (string)$b['dojang'];
     }
     $athletes = q($sql, $params)->fetchAll(PDO::FETCH_COLUMN);
-    $have = q('SELECT member_email FROM fees WHERE LOWER(period) = ?', [lower($base['period'])])->fetchAll(PDO::FETCH_COLUMN);
+    $have = q('SELECT member_email FROM fees WHERE academy_id = ? AND LOWER(period) = ?', [tenant(), lower($base['period'])])->fetchAll(PDO::FETCH_COLUMN);
     $c = new Changes();
     $n = tx(function () use ($athletes, $have, $base, $c) {
         $n = 0;
@@ -741,8 +745,9 @@ function act_transactions_list(array $me, array $b): never
         $params[] = $b['month'];
     }
     $res = paged('transactions', implode(' AND ', $w), $params, 'date DESC, id DESC', (int)($b['page'] ?? 1), 25);
-    $res['months'] = q('SELECT DISTINCT SUBSTR(date, 1, 7) AS m FROM transactions ORDER BY m DESC')->fetchAll(PDO::FETCH_COLUMN);
-    $sum = q('SELECT COALESCE(SUM(CASE WHEN type = \'Pemasukan\' THEN amount ELSE -amount END), 0) FROM transactions WHERE ' . implode(' AND ', $w), $params)->fetchColumn();
+    $res['months'] = q('SELECT DISTINCT SUBSTR(date, 1, 7) AS m FROM transactions WHERE academy_id = ? ORDER BY m DESC', [tenant()])->fetchAll(PDO::FETCH_COLUMN);
+    $sum = q('SELECT COALESCE(SUM(CASE WHEN type = \'Pemasukan\' THEN amount ELSE -amount END), 0) FROM transactions WHERE academy_id = ? AND ' . implode(' AND ', $w),
+        array_merge([tenant()], $params))->fetchColumn();
     $res['net'] = (int)$sum;
     ok($res);
 }
@@ -753,7 +758,7 @@ function act_assessments_list(array $me, array $b): never
 {
     $email = lower($b['athlete'] ?? '');
     require_athlete_access($me, $email);
-    $rows = q('SELECT * FROM assessments WHERE athlete_email = ? ORDER BY date DESC', [$email])->fetchAll();
+    $rows = q('SELECT * FROM assessments WHERE academy_id = ? AND athlete_email = ? ORDER BY date DESC', [tenant(), $email])->fetchAll();
     ok(['items' => rows_out('assessments', $rows)]);
 }
 

@@ -19,8 +19,15 @@ return [
     // 'db_pass' => 'ganti-password-ini',
 
     // ---- Aplikasi -------------------------------------------------------
-    // Buat akun demo (admin/pelatih/atlet) saat database masih kosong.
-    'seed_demo_accounts' => true,
+    // Nama & logo platform (tampil di halaman login sebelum academy diketahui).
+    'app_name'    => "Gun's Taekwondo",
+    'app_tagline' => 'Sistem Manajemen Dojang',
+    'app_logo' => 'assets/img/logo.webp',
+
+    // Kunci pemasangan. Saat database masih kosong, halaman pertama meminta
+    // pembuatan akun Super Admin. Isi kunci ini di hosting publik agar hanya
+    // Anda yang bisa melakukan pemasangan awal (kosong = tanpa kunci).
+    'setup_key' => '',
 
     // Izinkan reset password mandiri dengan email + nomor telepon.
     // Catatan: siapa pun yang tahu email & telepon seseorang bisa me-reset password-nya.

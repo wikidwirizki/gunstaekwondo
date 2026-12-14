@@ -1,10 +1,15 @@
 /* =========================================================
-   Gun's Taekwondo — kerangka aplikasi
-   Login/daftar/pemulihan, menu per peran, routing, dan alat topbar.
+   Sistem Manajemen Dojang — kerangka aplikasi
+   Pemasangan awal, login/daftar/pemulihan, menu per peran, routing, dan alat topbar.
    ========================================================= */
 "use strict";
 
 const MENUS = {
+  "Super Admin": [
+    ["academies", "Academy", "home"],
+    ["admins", "Admin Academy", "users"],
+    ["profile", "Profil Saya", "user"],
+  ],
   Admin: [
     ["dashboard", "Beranda", "dashboard"],
     ["athletes", "Data Atlet", "users"],
@@ -36,6 +41,8 @@ const MENUS = {
   ],
 };
 
+const AUTH_SCREENS = ["loginScreen", "registerScreen", "recoveryScreen", "setupScreen", "serverScreen"];
+
 const App = {
   page: null,
 
@@ -43,24 +50,12 @@ const App = {
     this.bindAuth();
     this.bindShell();
     Store.onChange(() => this.render());
-
-    const hasSession = await Store.detect();
-    if (Store.demo) {
-      $("#modeHelp").innerHTML = "Server <b>api.php</b> tidak terdeteksi, aplikasi berjalan dalam <b>mode demo</b>: data hanya tersimpan di browser ini.";
-    }
-
-    try {
-      if (!hasSession) throw new Error("no session");
-      await Store.call("state", null, { loading: false, quiet: true });
-      this.openApp();
-    } catch {
-      this.showAuth("login");
-    }
+    await this.boot();
     setTimeout(() => $("#gtSplash").classList.add("done"), 350);
 
     // Sinkronisasi latar belakang setiap 60 detik (hanya bila tab aktif & tidak ada modal terbuka).
     setInterval(() => {
-      if (Store.me && !document.hidden && !$("#modalRoot").children.length && !Store.demo) {
+      if (Store.me && !document.hidden && !$("#modalRoot").children.length) {
         Store.refresh(true).then(() => this.setConnection(true)).catch(() => this.setConnection(false));
       }
     }, 60000);
@@ -68,20 +63,91 @@ const App = {
     window.addEventListener("offline", () => this.setConnection(false));
   },
 
+  /** Hubungi server, lalu tampilkan pemasangan awal, aplikasi, atau login. */
+  async boot() {
+    let info;
+    try {
+      info = await Store.ping();
+    } catch (err) {
+      $("#serverMessage").textContent = err.message;
+      this.showAuth("server");
+      return;
+    }
+    this.applyBrand();
+    this.fillAcademies();
+    // Pembaruan dari versi lama: akun sudah ada tetapi belum ada Super Admin.
+    // Pengguna tetap login seperti biasa; Super Admin dibuat lewat tautan di layar login (perlu setup_key).
+    const upgrade = info.needsSetup && info.hasUsers;
+    $("#setupLink").classList.toggle("hidden", !upgrade);
+    $("#setupKeyGroup").classList.toggle("hidden", !info.setupKey);
+    $("[name=setupKey]", $("#setupForm")).required = !!info.setupKey;
+    $("#setupNoKey").classList.toggle("hidden", !(upgrade && !info.setupKey));
+    $("#setupBack").classList.toggle("hidden", !upgrade);
+    if (info.needsSetup && !upgrade) {
+      this.showAuth("setup");
+      return;
+    }
+    if (info.loggedIn) {
+      try {
+        await Store.call("state", null, { loading: false, quiet: true });
+        this.openApp();
+        return;
+      } catch { /* sesi habis: ke login */ }
+    }
+    // ?daftar membuka formulir pendaftaran sekali saja; ?a=kode tetap untuk tampilan academy.
+    const params = new URLSearchParams(location.search);
+    const register = params.has("daftar");
+    if (register) {
+      params.delete("daftar");
+      const qs = params.toString().replace(/=$/, "");
+      history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+    }
+    this.showAuth(register ? "register" : "login");
+  },
+
+  /** Academy dari tautan ?a=kode (untuk tampilan login/daftar). */
+  linkedAcademy() {
+    const slug = lc(new URLSearchParams(location.search).get("a"));
+    return slug ? (Store.info?.academies || []).find(a => a.slug === slug) || null : null;
+  },
+
+  /** Nama & logo di layar login: academy dari tautan, atau identitas platform. */
+  applyBrand() {
+    const app = Store.info?.app || { name: APP.name, logo: "assets/img/logo.webp" };
+    const a = this.linkedAcademy();
+    const name = a ? a.name : app.name;
+    const logo = (a && a.logo) || app.logo || "assets/img/logo.webp";
+    $$("[data-brand-name]").forEach(el => { el.textContent = name; });
+    $$("[data-brand-logo]").forEach(el => { el.src = logo; el.alt = "Logo " + name; });
+    document.title = `${name} — ${app.tagline || "Sistem Manajemen Dojang"}`;
+  },
+
+  /** Pilihan academy di formulir pendaftaran. */
+  fillAcademies() {
+    const list = Store.info?.academies || [];
+    const sel = $("#regAcademy");
+    const linked = this.linkedAcademy();
+    sel.innerHTML = list.length
+      ? (list.length > 1 && !linked ? `<option value="">Pilih academy</option>` : "") +
+        list.map(a => `<option value="${esc(a.id)}">${esc(a.name)}${a.city ? " — " + esc(a.city) : ""}</option>`).join("")
+      : `<option value="">Belum ada academy yang dibuka</option>`;
+    if (linked) sel.value = linked.id;
+  },
+
   /* ---------------------------------------------------------- auth */
 
   showAuth(name) {
-    ["loginScreen", "registerScreen", "recoveryScreen"].forEach(id => $("#" + id).classList.add("hidden"));
+    AUTH_SCREENS.forEach(id => $("#" + id).classList.add("hidden"));
     $("#app").classList.add("hidden");
     $$(".auth-error").forEach(e => e.classList.add("hidden"));
-    if (name === "login") $("#loginScreen").classList.remove("hidden");
-    if (name === "register") $("#registerScreen").classList.remove("hidden");
+    if (["login", "register", "setup", "server"].includes(name)) $(`#${name}Screen`).classList.remove("hidden");
     if (name.startsWith("recovery")) {
       $("#recoveryScreen").classList.remove("hidden");
       this.switchRecovery(name === "recovery-email" ? "email" : "password");
     }
     const first = $(`#${name.startsWith("recovery") ? "recovery" : name}Screen input`);
-    if (first) setTimeout(() => first.focus(), 50);
+    // Fokus otomatis hanya bila pengguna belum mengetik di kolom lain.
+    if (first) setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) first.focus(); }, 50);
   },
 
   switchRecovery(tab) {
@@ -138,6 +204,26 @@ const App = {
       }
     });
 
+    $("#setupForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const f = e.target;
+      if (!f.checkValidity()) return f.reportValidity();
+      if (f.password.value !== f.confirm.value) return this.authError("setupError", "Konfirmasi password tidak sama.");
+      const d = UI.formData(f);
+      try {
+        await Store.call("setup", { name: d.name, email: d.email, phone: d.phone, password: f.password.value, setupKey: f.setupKey.value }, { quiet: true });
+        f.reset();
+        Store.info.needsSetup = false;
+        $("#setupLink").classList.add("hidden");
+        this.openApp();
+        UI.toast("Akun Super Admin dibuat. Langkah berikutnya: tambahkan academy dan admin-nya.", "success", "Pemasangan selesai");
+      } catch (err) {
+        this.authError("setupError", err.message);
+      }
+    });
+
+    $("#serverRetry").onclick = () => this.boot();
+
     const result = (form, message, ok) => {
       const box = $(".recovery-result", form);
       box.className = "recovery-result " + (ok ? "ok" : "err");
@@ -177,12 +263,14 @@ const App = {
     if (!(await UI.confirm("Keluar dari aplikasi?", { title: "Keluar", ok: "Keluar", danger: false }))) return;
     try { await Store.backend.call("logout", {}); } catch { /* tetap keluar */ }
     this.clearSession();
-    this.showAuth("login");
+    this.boot();
     UI.toast("Anda telah keluar.", "info", "Sampai jumpa");
   },
 
   clearSession() {
     Store.me = null;
+    Store.academy = null;
+    Store.platform = { academies: [], admins: [] };
     Store.state = EMPTY_STATE();
     Remote.clear();
     this.page = null;
@@ -192,6 +280,7 @@ const App = {
 
   sessionExpired() {
     this.clearSession();
+    this.applyBrand();
     this.showAuth("login");
     this.authError("loginError", "Sesi berakhir. Silakan login kembali.");
   },
@@ -199,19 +288,38 @@ const App = {
   /* --------------------------------------------------------- shell */
 
   openApp() {
-    ["loginScreen", "registerScreen", "recoveryScreen"].forEach(id => $("#" + id).classList.add("hidden"));
+    AUTH_SCREENS.forEach(id => $("#" + id).classList.add("hidden"));
     $("#app").classList.remove("hidden");
-    $("#demoBanner").classList.toggle("hidden", !Store.demo);
     this.buildMenu();
     const fromHash = location.hash.replace(/^#\/?/, "");
-    this.go(this.allowed(fromHash) ? fromHash : "dashboard", { replace: true });
+    this.go(this.allowed(fromHash) ? fromHash : this.menu()[0][0], { replace: true });
   },
 
   menu() { return MENUS[Store.me?.role] || []; },
   allowed(page) { return this.menu().some(m => m[0] === page) && Pages[page]; },
 
+  /** Identitas di sidebar: academy pengguna, atau platform untuk Super Admin. */
+  shellBrand() {
+    const app = Store.info?.app || {};
+    const a = Store.academy;
+    const name = a ? a.name : app.name || "Sistem Manajemen Dojang";
+    const sub = a ? (a.city || app.tagline || "Sistem Manajemen Dojang") : "Panel Super Admin";
+    const logo = a ? a.logo : app.logo;
+    APP.name = name;
+    $("#sideBrandName").textContent = name;
+    $("#sideBrandSub").textContent = sub;
+    $("#mobileBrandName").textContent = name;
+    $("#sideBrandInitials").textContent = initials(name);
+    $("#sideBrandInitials").classList.toggle("hidden", !!logo);
+    [$("#sideBrandLogo"), $("#mobileBrandLogo")].forEach(img => {
+      img.classList.toggle("hidden", !logo);
+      if (logo) img.src = logo === "assets/img/logo.webp" ? "assets/img/logo-192.png" : logo;
+    });
+  },
+
   buildMenu() {
     const me = Store.me;
+    this.shellBrand();
     $("#sideUserName").textContent = me.name;
     $("#sideUserRole").textContent = me.role;
     $("#sideUserAvatar").textContent = initials(me.name);
@@ -284,11 +392,6 @@ const App = {
     $("#notificationBtn").onclick = () => $("#notificationPanel").classList.toggle("hidden");
     $("#printBtn").onclick = () => window.print();
     $("#exportBtn").onclick = () => this.exportTable();
-    $("#demoReset").onclick = async () => {
-      if (!(await UI.confirm("Semua data demo di browser ini akan dihapus dan diganti data awal.", { title: "Reset data demo", ok: "Reset" }))) return;
-      LocalBackend.reset();
-      location.reload();
-    };
 
     const back = $("#gtBackTop");
     window.addEventListener("scroll", () => back.classList.toggle("show", window.scrollY > 400), { passive: true });
@@ -319,7 +422,7 @@ const App = {
     const skip = $$("thead th", table).map((th, i) => (th.textContent.trim() === "Aksi" ? i : -1)).filter(i => i >= 0);
     const rows = $$("tr", table).filter(tr => tr.style.display !== "none" && !tr.querySelector(".empty-state"))
       .map(tr => [...tr.children].filter((c, i) => !skip.includes(i)).map(c => (c.tagName === "TH" ? c.textContent : c.innerText).trim()));
-    UI.downloadCSV(`guns-taekwondo-${this.page}-${today()}.csv`, rows);
+    UI.downloadCSV(`${Store.academy?.slug || "data"}-${this.page}-${today()}.csv`, rows);
     UI.toast("Data tabel berhasil diekspor.", "success", "Export");
   },
 
@@ -327,6 +430,12 @@ const App = {
     const items = [];
     const me = Store.me;
     const s = Store.state;
+    if (Store.isSuper) {
+      const off = Store.platform.academies.filter(a => a.status !== "Aktif").length;
+      if (off) items.push(["Academy nonaktif", `${off} academy sedang dinonaktifkan.`, "academies"]);
+      const noAdmin = Store.platform.academies.filter(a => !a.admins).length;
+      if (noAdmin) items.push(["Academy tanpa admin", `${noAdmin} academy belum memiliki admin.`, "admins"]);
+    }
     if (me.role === "Admin") {
       const waiting = s.fees.filter(f => f.status === "Menunggu Verifikasi").length;
       if (waiting) items.push(["Verifikasi pembayaran", `Ada ${waiting} pembayaran menunggu verifikasi.`, "finance"]);

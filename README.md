@@ -4,6 +4,25 @@ Aplikasi web untuk mengelola dojang Taekwondo: atlet, membership, jadwal latihan
 turnamen, raport perkembangan, dan keuangan. Dibangun ulang dari hasil mempelajari
 `gunstaekwondo.my.id`, dengan fitur dan alur yang sama tetapi struktur kode yang lebih rapi dan aman.
 
+**Multi-academy.** Satu pemasangan bisa dipakai banyak academy (Gun's Taekwondo dan academy lain).
+Setiap academy memiliki admin, anggota, jadwal, iuran, dan keuangan sendiri yang terpisah sepenuhnya.
+Academy dan admin-nya dikelola oleh **Super Admin**.
+
+## Super Admin & academy
+
+| Menu Super Admin | Fungsi |
+|---|---|
+| Academy | Tambah academy (sekaligus admin pertamanya), edit nama/kode/kota/telepon, unggah logo, salin tautan pendaftaran, nonaktifkan/aktifkan, hapus academy kosong |
+| Admin Academy | Tambah admin ke academy mana pun, edit, nonaktifkan, reset password, hapus |
+
+- **Pemasangan pertama:** saat database masih kosong, halaman pertama meminta pembuatan akun Super Admin.
+  Isi `setup_key` di `config.php` agar hanya Anda yang bisa melakukannya di hosting publik.
+- **Tautan pendaftaran:** `https://situs-anda/?a=KODE&daftar` membuka formulir daftar dengan academy
+  terpilih dan logo academy tersebut. Tanpa `?a=`, calon anggota memilih academy dari daftar.
+- **Academy nonaktif:** semua akunnya tidak bisa login dan academy tidak muncul di formulir daftar; data tetap tersimpan.
+- Sidebar menampilkan nama & logo academy pengguna yang login (inisial bila belum ada logo).
+- Super Admin hanya melihat jumlah akun per academy, tidak melihat data latihan/keuangan academy.
+
 ## Fitur per peran
 
 | Menu | Admin | Pelatih | Atlet |
@@ -19,7 +38,7 @@ turnamen, raport perkembangan, dan keuangan. Dibangun ulang dari hasil mempelaja
 | Keuangan | Iuran (termasuk iuran massal), verifikasi bukti bayar, transaksi, saldo | Status iuran atlet binaan, tandai lunas (tunai) | Tagihan, upload bukti bayar |
 | Profile | Edit profil & ganti password | ✓ | ✓ (sabuk, tinggi, berat) |
 
-Fitur umum: login dengan email atau username (`admin`, `pelatih`, `atlet`), daftar akun, lupa password
+Fitur umum: login dengan email atau username (bagian sebelum `@`, bila unik), daftar akun, lupa password
 (email + telepon), cari email, pencarian cepat (tekan `/`), notifikasi, cetak halaman, export tabel ke CSV,
 sinkronisasi berkala, tampilan mobile.
 
@@ -33,15 +52,15 @@ Predikat: A ≥ 90 (Sangat Baik), B ≥ 80 (Baik), C ≥ 70 (Cukup), D ≥ 60 (P
 index.html              Halaman aplikasi (SPA)
 assets/css/app.css      Tema & tampilan responsif
 assets/js/core.js       Utilitas, Store (state + perubahan per baris), Remote (data berhalaman), komponen UI
-assets/js/demo.js       Backend demo di browser (localStorage) yang meniru api.php
-assets/js/app.js        Login/daftar/pemulihan, menu per peran, routing, topbar
+assets/js/app.js        Pemasangan awal, login/daftar/pemulihan, menu per peran, routing, topbar
 assets/js/pages/*.js    Halaman: dashboard, athletes, membership (+dojang), schedule (+attendance),
-                        tournament, finance, report, profile
+                        tournament, finance, report, profile, academies (Super Admin)
 assets/img/             Logo dojang (logo.webp, logo-192.png, favicon.png)
 api.php                 REST API (JSON)
 server/bootstrap.php    Konfigurasi, sesi, respons JSON (gzip)
-server/db.php           PDO, skema tabel, migrasi otomatis, seed, validasi entitas
+server/db.php           PDO, skema tabel, migrasi otomatis, pembatasan per academy, validasi entitas
 server/actions.php      Aksi data per entitas + hak akses per peran
+server/platform.php     Super Admin: academy, admin academy, logo, pemasangan awal
 database/schema.mysql.sql  Skema untuk dibuat manual (opsional)
 config.sample.php       Contoh konfigurasi → salin menjadi config.php
 ```
@@ -56,13 +75,12 @@ Butuh PHP 8.1+ dengan ekstensi `pdo_sqlite`.
 php -S localhost:8000
 ```
 
-Buka <http://localhost:8000>. Database SQLite dibuat otomatis di `data/app.sqlite`.
+Buka <http://localhost:8000>. Database SQLite dibuat otomatis di `data/app.sqlite`, lalu halaman
+**Pemasangan Awal** meminta pembuatan akun Super Admin. Setelah itu tambahkan academy beserta admin-nya
+di menu **Academy**.
 
-### Mode demo (tanpa PHP sama sekali)
-
-Bila `index.html` dibuka di hosting statis (atau `api.php` tidak menjawab), aplikasi otomatis
-berjalan dalam **mode demo**: semua data disimpan di `localStorage` browser. Cocok untuk mencoba
-tampilan, **bukan** untuk produksi (tidak ada keamanan server).
+Aplikasi membutuhkan `api.php` (PHP). Bila server tidak dapat dihubungi, aplikasi menampilkan pesan
+dan tombol **Coba Lagi**; tidak ada lagi mode demo.
 
 ### Hosting (cPanel / shared hosting dengan MySQL)
 
@@ -74,11 +92,23 @@ tampilan, **bukan** untuk produksi (tidak ada keamanan server).
    'db_user' => 'USER_DB',
    'db_pass' => 'PASSWORD_DB',
    ```
-4. Buka situsnya. Tabel & akun awal dibuat otomatis.
-5. **Segera login sebagai admin dan ganti password** (menu Profile), juga untuk akun demo
-   pelatih/atlet, atau hapus akun demo lewat Membership. Untuk instalasi baru tanpa akun demo,
-   set `'seed_demo_accounts' => false` sebelum membuka situs pertama kali (hanya akun admin yang dibuat).
-6. Pastikan folder `data/` dan `uploads/` dapat ditulis oleh PHP.
+   Disarankan juga mengisi `'setup_key' => 'kunci-rahasia-anda'`.
+4. Buka situsnya. Tabel dibuat otomatis dan halaman **Pemasangan Awal** muncul: buat akun Super Admin
+   (isi kunci pemasangan bila `setup_key` diisi).
+5. Login sebagai Super Admin → menu **Academy** → **+ Tambah Academy** (nama, kode, admin pertama).
+   Berikan email & password admin kepada pengelola academy; mereka mengelola anggota, jadwal, dan iuran.
+6. Bagikan tautan pendaftaran academy (tombol **Tautan Daftar**) ke atlet & pelatih.
+7. Pastikan folder `data/` dan `uploads/` dapat ditulis oleh PHP.
+
+### Memperbarui dari versi sebelumnya
+
+Database lama (satu academy) diperbarui otomatis saat situs dibuka: semua akun dan data lama
+dipindahkan ke academy **Gun's Taekwondo Academy** (kode `gunstaekwondo`; nama & kode bisa diatur lewat
+`legacy_academy_name` / `legacy_academy_slug` di `config.php` sebelum pembaruan). Semua akun lama tetap
+login seperti biasa. Untuk membuat Super Admin, isi `setup_key` di `config.php`, lalu klik
+**Buat akun Super Admin** di bawah formulir login dan masukkan kunci tersebut (wajib untuk database
+yang sudah berisi akun, agar pengunjung tidak bisa mengambil alih). Akun demo dari versi lama (`admin123`, `pelatih123`, `atlet123`) sebaiknya diganti
+password-nya atau dihapus.
 
 File `.htaccess` sudah memblokir akses langsung ke `config.php`, `server/`, `data/`, dan `uploads/`
 (Apache). Untuk Nginx, tambahkan aturan serupa:
@@ -97,6 +127,9 @@ location = /config.php { deny all; }
   Data yang dikirim ke Atlet juga disaring (tidak melihat iuran/raport atlet lain).
 - Iuran yang menjadi Lunas otomatis dicatat sebagai pemasukan di server (tidak dobel).
 - Pembatasan percobaan login/reset (5 kali gagal → kunci 5 menit).
+- Data setiap academy terpisah di server: semua kueri dibatasi `academy_id` akun yang login, sehingga
+  admin academy A tidak bisa melihat atau mengubah akun, iuran, maupun bukti bayar academy B.
+- Tidak ada akun bawaan/demo. Password Super Admin dan admin academy minimal 8 karakter.
 - Bukti pembayaran diupload sungguhan (JPG/PNG/WEBP/PDF, maks 2 MB, dicek tipe filenya) dan hanya bisa dibuka
   oleh Admin, pemiliknya, atau pelatihnya.
 - Reset password mandiri lewat email + telepon tetap tersedia seperti versi asli, tetapi bisa
@@ -104,9 +137,9 @@ location = /config.php { deny all; }
 
 ## Model data & performa
 
-Data disimpan dalam tabel-tabel ternormalisasi (`users`, `dojang`, `schedules`, `tournaments`,
+Data disimpan dalam tabel-tabel ternormalisasi (`academies`, `users`, `dojang`, `schedules`, `tournaments`,
 `tournament_participants`, `coach_athletes`, `fees`, `transactions`, `attendance`, `assessments`,
-`athlete_notes`) lengkap dengan index. Database versi lama (satu dokumen JSON per koleksi di tabel
+`athlete_notes`) lengkap dengan index; setiap tabel data memiliki kolom `academy_id`. Database versi lama (satu dokumen JSON per koleksi di tabel
 `collections`) **dipindahkan otomatis** saat api.php pertama kali dijalankan; tabel lama disimpan
 sebagai `collections_v1` untuk cadangan.
 
@@ -130,7 +163,9 @@ mengembalikan `{success, message?, ...}`. Daftar lengkap ada di komentar bagian 
 
 | Kelompok | Aksi |
 |---|---|
-| Akun | `login`, `logout`, `register`, `find_account`, `reset_password`, `state`, `save_profile`, `save_member`, `delete_user`, `admin_reset_password` |
+| Umum | `ping` (status server, perlu pemasangan, daftar academy aktif), `setup` (Super Admin pertama) |
+| Akun | `login`, `logout`, `register` (`academyId`), `find_account`, `reset_password`, `state`, `save_profile`, `save_member`, `delete_user`, `admin_reset_password` |
+| Super Admin | `academy_save` (baru: sertakan `admin`), `academy_delete`, `academy_logo` (multipart), `admin_save`, `admin_reset`, `admin_delete`, `logo` (GET, publik) |
 | Dojang | `dojang_save`, `dojang_delete` |
 | Jadwal & absensi | `schedule_save` (`repeatWeeks` 1–26), `schedule_delete`, `schedules_list`, `attendance_list`, `attendance_set` |
 | Turnamen | `tournament_save`, `tournament_delete`, `participant_save`, `participant_delete` |

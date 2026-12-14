@@ -1,11 +1,11 @@
 /* =========================================================
-   Gun's Taekwondo — inti aplikasi
-   Utilitas, penyimpanan data (server / demo lokal), dan komponen UI.
+   Sistem Manajemen Dojang — inti aplikasi
+   Utilitas, koneksi ke server (api.php), penyimpanan data, dan komponen UI.
    ========================================================= */
 "use strict";
 
 const APP = {
-  name: "Gun's Taekwondo",
+  name: "Sistem Manajemen Dojang", // diganti nama academy setelah login
   short: "GUN'S TAEKWONDO",
   tagline: "Management System",
   api: "api.php",
@@ -135,15 +135,15 @@ class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
-/** Backend produksi: api.php + database. */
+/** Koneksi ke api.php + database. */
 const ServerBackend = {
-  mode: "server",
   async call(action, data = null) {
     const url = new URL(APP.api, location.href);
     url.searchParams.set("action", action);
     const opt = { method: data === null ? "GET" : "POST", credentials: "same-origin", headers: { Accept: "application/json" } };
     if (data instanceof FormData) {
       opt.method = "POST";
+      opt.headers["X-Requested-With"] = "GunsTaekwondo";
       opt.body = data;
     } else if (data !== null) {
       opt.headers["Content-Type"] = "application/json";
@@ -178,21 +178,21 @@ const MAP_COLLECTIONS = ["attendanceSummary", "lastAssessments", "athlete_notes"
 const Store = {
   backend: ServerBackend,
   me: null,
+  /** Academy milik pengguna login (null untuk Super Admin). */
+  academy: null,
+  /** Data Super Admin: {academies, admins}. */
+  platform: { academies: [], admins: [] },
+  /** Info server dari ping: {loggedIn, needsSetup, setupKey, app, academies}. */
+  info: null,
   state: EMPTY_STATE(),
   listeners: [],
-  get demo() { return this.backend.mode === "demo"; },
 
-  /** Pilih backend: server bila api.php menjawab, selain itu mode demo. Mengembalikan apakah ada sesi aktif. */
-  async detect() {
-    try {
-      const res = await ServerBackend.call("ping");
-      this.backend = ServerBackend;
-      return res.loggedIn === true;
-    } catch {
-      this.backend = LocalBackend;
-      return LocalBackend.hasSession();
-    }
+  /** Hubungi server. Melempar ApiError bila api.php tidak dapat dihubungi. */
+  async ping() {
+    this.info = await ServerBackend.call("ping");
+    return this.info;
   },
+  get isSuper() { return this.me?.role === "Super Admin"; },
   onChange(fn) { this.listeners.push(fn); },
   emit() { this.listeners.forEach(fn => fn()); },
 
@@ -204,6 +204,8 @@ const Store = {
       this.state = s;
     }
     if (result.user) this.me = result.user;
+    if (result.academy !== undefined) this.academy = result.academy;
+    if (result.platform) this.platform = result.platform;
     if (result.changes) this.applyChanges(result.changes);
   },
 
@@ -238,7 +240,7 @@ const Store = {
     try {
       const result = await this.backend.call(action, data);
       this.apply(result);
-      if (result.state || result.user || result.changes) this.emit();
+      if (result.state || result.user || result.changes || result.platform) this.emit();
       return result;
     } catch (err) {
       if (err.status === 401 && this.me) App.sessionExpired();

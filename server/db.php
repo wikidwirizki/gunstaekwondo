@@ -8,9 +8,15 @@ declare(strict_types=1);
  * Setiap tabel data punya kolom `version`. Update wajib menyertakan versi yang
  * terakhir dilihat klien; bila baris sudah diubah orang lain, update ditolak (409)
  * sehingga dua admin yang mengedit bersamaan tidak saling menimpa.
+ *
+ * Multi-academy: setiap baris data dan akun (kecuali Super Admin) memiliki
+ * `academy_id`. Fungsi entity_* dan paged() otomatis membatasi kueri ke academy
+ * pengguna yang sedang login (tenant()); kueri manual wajib menyertakan
+ * `academy_id = ?` sendiri.
  */
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
+const ACADEMY_STATUS = ['Aktif', 'Nonaktif'];
 
 const SCHEDULE_TYPES     = ['Latihan Reguler', 'Latihan Gabungan', 'UKT', 'TC (Training Center)', 'Pertandingan'];
 const SCHEDULE_STATUS    = ['Terjadwal', 'Selesai', 'Dibatalkan'];
@@ -204,15 +210,20 @@ function schema(): array
     $id = 'VARCHAR(64) NOT NULL PRIMARY KEY';
     $email = 'VARCHAR(190) NOT NULL';
     $common = ['version' => 'INTEGER NOT NULL', 'updated_at' => 'VARCHAR(32) NOT NULL'];
-    return [
+    $acad = ['academy_id' => "VARCHAR(64) NOT NULL DEFAULT ''"];
+    $tables = [
         'meta' => ['cols' => ['name' => 'VARCHAR(64) NOT NULL PRIMARY KEY', 'value' => 'VARCHAR(255) NOT NULL']],
+        'academies' => ['cols' => ['id' => $id, 'name' => 'VARCHAR(160) NOT NULL', 'slug' => 'VARCHAR(80) NOT NULL',
+            'city' => 'VARCHAR(120) NOT NULL', 'phone' => 'VARCHAR(40) NOT NULL', 'logo' => 'VARCHAR(200) NOT NULL',
+            'status' => 'VARCHAR(20) NOT NULL', 'created_at' => 'VARCHAR(32) NOT NULL'] + $common,
+            'unique' => [['slug']]],
         'users' => ['cols' => [
             'email' => 'VARCHAR(190) NOT NULL PRIMARY KEY', 'password_hash' => 'VARCHAR(255) NOT NULL',
             'name' => 'VARCHAR(190) NOT NULL', 'role' => 'VARCHAR(20) NOT NULL', 'phone' => 'VARCHAR(40) NOT NULL',
             'belt' => 'VARCHAR(40) NOT NULL', 'contingent_id' => 'VARCHAR(64) NOT NULL', 'status' => 'VARCHAR(20) NOT NULL',
             'height' => 'VARCHAR(10) NOT NULL', 'weight' => 'VARCHAR(10) NOT NULL',
             'created_at' => 'VARCHAR(32) NOT NULL', 'updated_at' => 'VARCHAR(32) NOT NULL',
-        ], 'index' => ['role' => ['role']]],
+        ] + $acad, 'index' => ['role' => ['role'], 'acad' => ['academy_id', 'role']]],
         'login_attempts' => ['cols' => [
             'id' => 'VARCHAR(64) NOT NULL PRIMARY KEY', 'attempts' => 'INTEGER NOT NULL', 'locked_til' => 'INTEGER NOT NULL',
         ]],
@@ -251,6 +262,70 @@ function schema(): array
         'athlete_notes' => ['cols' => ['id' => 'VARCHAR(190) NOT NULL PRIMARY KEY', 'category' => 'VARCHAR(120) NOT NULL',
             'target' => 'VARCHAR(200) NOT NULL', 'note' => 'TEXT NOT NULL', 'updated_by' => 'VARCHAR(190) NOT NULL'] + $common],
     ];
+    // Semua tabel data milik satu academy.
+    foreach (TENANT_TABLES as $t) {
+        $tables[$t]['cols'] += $acad;
+        $tables[$t]['index']['acad'] = $t === 'schedules' || $t === 'transactions' ? ['academy_id', 'date'] : ['academy_id'];
+    }
+    return $tables;
+}
+
+/** Tabel data yang dibatasi per academy (users diatur terpisah). */
+const TENANT_TABLES = ['dojang', 'schedules', 'tournaments', 'tournament_participants', 'coach_athletes',
+                       'fees', 'transactions', 'attendance', 'assessments', 'athlete_notes'];
+
+function table_exists(PDO $pdo, string $name): bool
+{
+    return (bool)(is_sqlite()
+        ? $pdo->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=" . $pdo->quote($name))->fetchColumn()
+        : $pdo->query('SHOW TABLES LIKE ' . $pdo->quote($name))->fetchColumn());
+}
+
+/** Tambahkan kolom & index baru ke tabel lama (upgrade skema). */
+function add_missing_columns(PDO $pdo, string $name, array $t, bool $mysql): void
+{
+    $have = $mysql
+        ? array_column($pdo->query("SHOW COLUMNS FROM $name")->fetchAll(), 'Field')
+        : array_column($pdo->query("PRAGMA table_info($name)")->fetchAll(), 'name');
+    foreach ($t['cols'] as $col => $type) {
+        if (in_array($col, $have, true) || str_contains($type, 'PRIMARY KEY')) {
+            continue;
+        }
+        $default = stripos($type, 'DEFAULT') !== false ? '' : (preg_match('/INT/i', $type) ? ' DEFAULT 0' : (preg_match('/CHAR/i', $type) ? " DEFAULT ''" : ''));
+        $pdo->exec("ALTER TABLE $name ADD COLUMN $col $type$default");
+    }
+    foreach ($t['index'] ?? [] as $idx => $icols) {
+        if ($mysql) {
+            if (!$pdo->query("SHOW INDEX FROM $name WHERE Key_name = " . $pdo->quote("ix_{$name}_$idx"))->fetch()) {
+                $pdo->exec("ALTER TABLE $name ADD KEY ix_{$name}_$idx (" . implode(', ', $icols) . ')');
+            }
+        } else {
+            $pdo->exec("CREATE INDEX IF NOT EXISTS ix_{$name}_$idx ON $name (" . implode(', ', $icols) . ')');
+        }
+    }
+}
+
+/**
+ * Upgrade dari versi tanpa multi-academy: buat academy pertama dan pindahkan
+ * semua akun (kecuali Super Admin) serta datanya ke academy tersebut.
+ */
+function assign_legacy_academy(PDO $pdo): void
+{
+    $orphans = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE academy_id = '' AND role <> 'Super Admin'")->fetchColumn();
+    if (!$orphans) {
+        return;
+    }
+    $cfg = app_config();
+    $id = $pdo->query('SELECT id FROM academies ORDER BY created_at LIMIT 1')->fetchColumn();
+    if (!$id) {
+        $id = 'academy-' . bin2hex(random_bytes(6));
+        $pdo->prepare('INSERT INTO academies (id,name,slug,city,phone,logo,status,created_at,version,updated_at) VALUES (?,?,?,?,?,?,?,?,1,?)')
+            ->execute([$id, $cfg['legacy_academy_name'], $cfg['legacy_academy_slug'], '', '', $cfg['app_logo'], 'Aktif', now(), now()]);
+    }
+    $pdo->prepare("UPDATE users SET academy_id = ? WHERE academy_id = '' AND role <> 'Super Admin'")->execute([$id]);
+    foreach (TENANT_TABLES as $t) {
+        $pdo->prepare("UPDATE $t SET academy_id = ? WHERE academy_id = ''")->execute([$id]);
+    }
 }
 
 function migrate(PDO $pdo): void
@@ -270,6 +345,10 @@ function migrate(PDO $pdo): void
     }
 
     foreach ($tables as $name => $t) {
+        if (table_exists($pdo, $name)) {
+            add_missing_columns($pdo, $name, $t, $mysql);
+            continue;
+        }
         $cols = [];
         foreach ($t['cols'] as $col => $type) {
             $cols[] = "$col $type";
@@ -297,9 +376,10 @@ function migrate(PDO $pdo): void
         }
     }
 
-    // Tabel lama (versi 1) bisa memiliki kolom bawaan; pastikan nilai default terisi.
+    // Data versi 1 (dokumen JSON) dipindahkan ke tabel.
     import_legacy_collections($pdo, $mysql);
-    seed($pdo);
+    // Data dari sebelum multi-academy menjadi milik academy pertama.
+    assign_legacy_academy($pdo);
 
     $pdo->prepare('DELETE FROM meta WHERE name = ?')->execute(['schema_version']);
     $pdo->prepare('INSERT INTO meta (name, value) VALUES (?, ?)')->execute(['schema_version', (string)SCHEMA_VERSION]);
@@ -389,33 +469,6 @@ function import_legacy_collections(PDO $pdo, bool $mysql): void
             'note' => $s($n['note'] ?? '', 3000), 'updated_by' => $s($n['by'] ?? '', 190)]);
     }
     $pdo->exec($mysql ? 'RENAME TABLE collections TO collections_v1' : 'ALTER TABLE collections RENAME TO collections_v1');
-}
-
-function seed(PDO $pdo): void
-{
-    if ((int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() > 0) {
-        return;
-    }
-    $now = now();
-    $demo = !empty(app_config()['seed_demo_accounts']);
-    $users = [['admin@guns-taekwondo.com', 'admin123', 'Administrator', 'Admin', '-', '-', '']];
-    if ($demo) {
-        $users[] = ['pelatih@guns-taekwondo.com', 'pelatih123', 'Coach Gun', 'Pelatih', '-', '-', 'contingent-1'];
-        $users[] = ['atlet@guns-taekwondo.com', 'atlet123', 'Andi Saputra', 'Atlet', '08xxxxxxxxxx', 'Merah', 'contingent-1'];
-    }
-    $stmt = $pdo->prepare('INSERT INTO users (email,password_hash,name,role,phone,belt,contingent_id,status,height,weight,created_at,updated_at)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
-    foreach ($users as [$email, $pass, $name, $role, $phone, $belt, $cid]) {
-        $stmt->execute([$email, password_hash($pass, PASSWORD_DEFAULT), $name, $role, $phone, $belt, $cid, 'Aktif', '', '', $now, $now]);
-    }
-    if (!(int)$pdo->query('SELECT COUNT(*) FROM dojang')->fetchColumn()) {
-        $pdo->prepare('INSERT INTO dojang (id,name,region,description,version,updated_at) VALUES (?,?,?,?,1,?)')
-            ->execute(['contingent-1', "Gun's Taekwondo", 'Tangerang Selatan', 'Dojang utama', $now]);
-    }
-    if ($demo) {
-        $pdo->prepare('INSERT INTO coach_athletes (coach_email, athlete_email) VALUES (?, ?)')
-            ->execute(['pelatih@guns-taekwondo.com', 'atlet@guns-taekwondo.com']);
-    }
 }
 
 /* ========================================================= entity mapper */
@@ -518,17 +571,40 @@ function fields_in(string $entity, array $in, bool $partial = false): array
     return $cols;
 }
 
+/**
+ * Academy pengguna yang sedang login. Semua entity_* dan paged() dibatasi ke sini.
+ * String kosong = belum ada academy (Super Admin / belum login): tidak ada data yang cocok.
+ */
+function tenant(?string $set = null): string
+{
+    static $id = '';
+    if ($set !== null) {
+        $id = $set;
+    }
+    return $id;
+}
+
+/** Academy wajib ada untuk aksi yang menulis data. */
+function require_tenant(): string
+{
+    $t = tenant();
+    if ($t === '') {
+        fail('Aksi ini hanya untuk pengguna academy.', 403);
+    }
+    return $t;
+}
+
 function entity_find(string $entity, string $id): ?array
 {
     $t = entities()[$entity]['table'];
-    $row = q("SELECT * FROM $t WHERE id = ?", [$id])->fetch();
+    $row = q("SELECT * FROM $t WHERE id = ? AND academy_id = ?", [$id, tenant()])->fetch();
     return $row ?: null;
 }
 
 function entity_insert(string $entity, array $cols, ?string $id = null): array
 {
     $t = entities()[$entity]['table'];
-    $cols = ['id' => $id ?? new_id()] + $cols + ['version' => 1, 'updated_at' => now()];
+    $cols = ['id' => $id ?? new_id()] + $cols + ['academy_id' => require_tenant(), 'version' => 1, 'updated_at' => now()];
     $names = array_keys($cols);
     q("INSERT INTO $t (" . implode(',', $names) . ') VALUES (' . implode(',', array_fill(0, count($names), '?')) . ')', $cols);
     return entity_find($entity, $cols['id']);
@@ -549,7 +625,8 @@ function entity_update(string $entity, string $id, array $cols, ?int $version): 
     $params = array_values($cols);
     $params[] = now();
     $params[] = $id;
-    $sql = "UPDATE $t SET " . implode(', ', $sets) . ' WHERE id = ?';
+    $params[] = require_tenant();
+    $sql = "UPDATE $t SET " . implode(', ', $sets) . ' WHERE id = ? AND academy_id = ?';
     if ($version !== null) {
         $sql .= ' AND version = ?';
         $params[] = $version;
@@ -568,8 +645,8 @@ function entity_update(string $entity, string $id, array $cols, ?int $version): 
 function entity_delete(string $entity, string $id, ?int $version = null): void
 {
     $t = entities()[$entity]['table'];
-    $params = [$id];
-    $sql = "DELETE FROM $t WHERE id = ?";
+    $params = [$id, require_tenant()];
+    $sql = "DELETE FROM $t WHERE id = ? AND academy_id = ?";
     if ($version !== null) {
         $sql .= ' AND version = ?';
         $params[] = $version;
@@ -590,6 +667,8 @@ function conflict(): never
 function paged(string $entity, string $where, array $params, string $order, int $page, int $per = 25): array
 {
     $t = entities()[$entity]['table'];
+    $where = "academy_id = ? AND ($where)";
+    array_unshift($params, tenant());
     $total = (int)q("SELECT COUNT(*) FROM $t WHERE $where", $params)->fetchColumn();
     $pages = max(1, (int)ceil($total / $per));
     $page = max(1, min($page, $pages));
@@ -615,7 +694,15 @@ function user_row_to_public(array $r): array
         'email' => $r['email'], 'name' => $r['name'], 'role' => $r['role'], 'phone' => $r['phone'],
         'belt' => $r['belt'], 'contingentId' => $r['contingent_id'], 'status' => $r['status'],
         'height' => $r['height'], 'weight' => $r['weight'], 'createdAt' => $r['created_at'],
+        'academyId' => $r['academy_id'],
     ];
+}
+
+/** Akun dengan email ini yang berada di academy yang sama dengan pengguna login. */
+function user_in_tenant(string $email): ?array
+{
+    $u = user_find($email);
+    return $u && tenant() !== '' && $u['academy_id'] === tenant() ? $u : null;
 }
 
 function user_find(string $email): ?array
@@ -639,19 +726,21 @@ function user_find_login(string $login): ?array
     return count($rows) === 1 ? $rows[0] : null;
 }
 
+/** Semua akun di academy pengguna login. */
 function users_all(): array
 {
-    return array_map('user_row_to_public', q('SELECT * FROM users ORDER BY role, name')->fetchAll());
+    return array_map('user_row_to_public', q('SELECT * FROM users WHERE academy_id = ? ORDER BY role, name', [tenant()])->fetchAll());
 }
 
 function user_insert(array $u, string $password): void
 {
     $now = now();
-    q('INSERT INTO users (email,password_hash,name,role,phone,belt,contingent_id,status,height,weight,created_at,updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [
+    $academy = array_key_exists('academyId', $u) ? (string)$u['academyId'] : require_tenant();
+    q('INSERT INTO users (email,password_hash,name,role,phone,belt,contingent_id,status,height,weight,created_at,updated_at,academy_id)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', [
         strtolower($u['email']), password_hash($password, PASSWORD_DEFAULT), $u['name'], $u['role'],
         $u['phone'] ?? '', $u['belt'] ?? 'Putih', $u['contingentId'] ?? '', $u['status'] ?? 'Aktif',
-        (string)($u['height'] ?? ''), (string)($u['weight'] ?? ''), $now, $now,
+        (string)($u['height'] ?? ''), (string)($u['weight'] ?? ''), $now, $now, $academy,
     ]);
 }
 
@@ -704,6 +793,44 @@ function user_delete(string $email): void
         q('DELETE FROM users WHERE email = ?', [$email]);
         q('DELETE FROM coach_athletes WHERE coach_email = ? OR athlete_email = ?', [$email, $email]);
     });
+}
+
+/* ============================================================ academies */
+
+function academy_find(string $id): ?array
+{
+    if ($id === '') {
+        return null;
+    }
+    $row = q('SELECT * FROM academies WHERE id = ?', [$id])->fetch();
+    return $row ?: null;
+}
+
+function academy_by_slug(string $slug): ?array
+{
+    $row = q('SELECT * FROM academies WHERE slug = ?', [strtolower(trim($slug))])->fetch();
+    return $row ?: null;
+}
+
+function academy_out(array $r): array
+{
+    return [
+        'id' => $r['id'], 'name' => $r['name'], 'slug' => $r['slug'], 'city' => $r['city'], 'phone' => $r['phone'],
+        'logo' => $r['logo'], 'status' => $r['status'], 'createdAt' => $r['created_at'], 'version' => (int)$r['version'],
+    ];
+}
+
+/** Daftar academy beserta jumlah akun per peran (untuk Super Admin). */
+function academies_with_stats(): array
+{
+    $counts = [];
+    foreach (q("SELECT academy_id, role, COUNT(*) AS n FROM users WHERE academy_id <> '' GROUP BY academy_id, role")->fetchAll() as $r) {
+        $counts[$r['academy_id']][$r['role']] = (int)$r['n'];
+    }
+    return array_map(function ($r) use ($counts) {
+        $c = $counts[$r['id']] ?? [];
+        return academy_out($r) + ['admins' => $c['Admin'] ?? 0, 'coaches' => $c['Pelatih'] ?? 0, 'athletes' => $c['Atlet'] ?? 0];
+    }, q('SELECT * FROM academies ORDER BY name')->fetchAll());
 }
 
 /* ------------------------------------------------------- login throttle */

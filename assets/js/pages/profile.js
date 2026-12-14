@@ -11,12 +11,14 @@ Pages.profile = {
       ["No. Telepon", me.phone || "-"],
       ["Role", me.role],
     ];
-    if (me.role !== "Admin") rows.push(["Dojang", me.contingentId ? Store.dojangName(me.contingentId) : "Belum ditentukan"]);
+    const member = !["Admin", "Super Admin"].includes(me.role);
+    if (Store.academy) rows.push(["Academy", Store.academy.name]);
+    if (member) rows.push(["Dojang", me.contingentId ? Store.dojangName(me.contingentId) : "Belum ditentukan"]);
     if (athlete) {
       rows.push(["Sabuk", me.belt || "Putih"], ["Tinggi Badan", me.height ? me.height + " cm" : "-"], ["Berat Badan", me.weight ? me.weight + " kg" : "-"]);
       rows.push(["Pelatih", Store.coachesOf(me.email).map(c => Store.userName(c)).join(", ") || "Belum ditentukan"]);
     }
-    if (me.role !== "Admin") rows.push(["Status Keanggotaan", { html: badge(me.status || "Aktif") }]);
+    if (member) rows.push(["Status Keanggotaan", { html: badge(me.status || "Aktif") }]);
     if (me.createdAt) rows.push(["Terdaftar sejak", fmtDate(me.createdAt)]);
 
     root.innerHTML = `
@@ -42,7 +44,7 @@ Pages.profile = {
           ${UI.field("Email", `<input name="email" type="email" value="${esc(me.email)}" required>`, "Mengganti email memerlukan password saat ini.")}
           ${UI.field("No. Telepon", `<input name="phone" type="tel" value="${esc(me.phone || "")}">`, "Dipakai untuk pemulihan akun.")}
         </div>
-        ${me.role !== "Admin" ? UI.field("Dojang", `<select name="contingentId">${options(Store.state.dojang.map(d => [d.id, d.name]), me.contingentId, "Belum ditentukan")}</select>`) : ""}
+        ${!["Admin", "Super Admin"].includes(me.role) ? UI.field("Dojang", `<select name="contingentId">${options(Store.state.dojang.map(d => [d.id, d.name]), me.contingentId, "Belum ditentukan")}</select>`) : ""}
         ${athlete ? `<div class="form-grid-3">
           ${UI.field("Sabuk", `<select name="belt">${options(APP.belts, me.belt || "Putih")}</select>`)}
           ${UI.field("Tinggi Badan (cm)", `<input name="height" type="number" min="50" max="250" placeholder="Contoh: 176" value="${esc(me.height || "")}">`)}
@@ -60,7 +62,7 @@ Pages.profile = {
         const changingEmail = lc(d.email) !== lc(me.email);
         if ((newPassword || changingEmail) && !form.currentPassword.value) throw new Error("Masukkan password saat ini untuk mengganti email atau password.");
         const payload = { name: d.name, email: d.email, phone: d.phone, currentPassword: form.currentPassword.value, newPassword };
-        if (me.role !== "Admin") payload.contingentId = d.contingentId;
+        if (!["Admin", "Super Admin"].includes(me.role)) payload.contingentId = d.contingentId;
         if (athlete) Object.assign(payload, { belt: d.belt, height: d.height, weight: d.weight });
         const res = await Store.call("save_profile", payload, { quiet: true });
         App.buildMenu();

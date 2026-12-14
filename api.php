@@ -2,12 +2,14 @@
 declare(strict_types=1);
 
 /**
- * Gun's Taekwondo Management System — API
+ * Sistem Manajemen Dojang (multi-academy) — API
  *
+ *   GET  api.php?action=ping                  {loggedIn, needsSetup, app, academies}
+ *   POST api.php?action=setup                 Pemasangan pertama: buat Super Admin {name, email, phone, password, setupKey?}
  *   GET  api.php?action=state                 Data sesuai peran pengguna yang login
  *   POST api.php?action=login                 {email, password}
  *   POST api.php?action=logout
- *   POST api.php?action=register              {name, email, phone, password, role}
+ *   POST api.php?action=register              {academyId, name, email, phone, password, role}
  *   POST api.php?action=find_account          {name, phone}
  *   POST api.php?action=reset_password        {email, phone, password}
  *   POST api.php?action=save_profile          {name, email, phone, belt, contingentId, height, weight, currentPassword?, newPassword?}
@@ -24,12 +26,16 @@ declare(strict_types=1);
  *   POST api.php?action=upload_proof          multipart: file
  *   GET  api.php?action=proof&path=uploads/.. Menampilkan bukti pembayaran (Admin/pemilik/pelatih)
  *
+ * Super Admin (server/platform.php): academy_save/delete, admin_save/reset/delete,
+ *   academy_logo (multipart: id, file), logo&f=... (publik).
+ *
  * Semua respons JSON berbentuk {success: bool, message?: string, ...}.
  */
 
 require __DIR__ . '/server/bootstrap.php';
 require __DIR__ . '/server/db.php';
 require __DIR__ . '/server/actions.php';
+require __DIR__ . '/server/platform.php';
 
 const ROLES = ['Admin', 'Pelatih', 'Atlet'];
 const BELTS = ['Putih', 'Kuning', 'Hijau', 'Biru', 'Merah', 'Merah Strip Hitam', 'Hitam', '-'];
@@ -38,7 +44,7 @@ start_session();
 $action = (string)($_GET['action'] ?? '');
 
 try {
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== 'upload_proof') {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_ajax_header();
     }
     route($action);
@@ -55,17 +61,38 @@ function route(string $action): void
     $data = data_actions();
     if (isset($data[$action])) {
         require_post();
-        $me = require_login();
+        $me = require_academy_user();
         ('act_' . $action)($me, body());
+    }
+    if (in_array($action, platform_actions(), true)) {
+        require_post();
+        ('act_' . $action)(require_login(), body());
     }
 
     switch ($action) {
         case 'ping':
-            ok(['time' => gmdate('c'), 'loggedIn' => !empty($_SESSION['email'])]);
+            $cfg = app_config();
+            ok([
+                'time' => gmdate('c'), 'loggedIn' => !empty($_SESSION['email']),
+                'needsSetup' => !super_exists(), 'setupKey' => (string)$cfg['setup_key'] !== '',
+                'hasUsers' => (bool)q('SELECT 1 FROM users LIMIT 1')->fetchColumn(),
+                'app' => ['name' => $cfg['app_name'], 'tagline' => $cfg['app_tagline'], 'logo' => $cfg['app_logo']],
+                'academies' => academies_public(),
+            ]);
+
+        case 'setup':
+            require_post();
+            action_setup();
 
         case 'state':
-            $me = require_login();
-            ok(['user' => user_row_to_public($me), 'state' => state_for($me)]);
+            ok(session_payload(require_login()));
+
+        case 'academy_logo':
+            require_post();
+            action_academy_logo();
+
+        case 'logo':
+            action_view_logo();
 
         case 'login':
             require_post();
@@ -105,7 +132,7 @@ function route(string $action): void
             require_post();
             require_role('Admin');
             $b = body();
-            $user = user_find((string)($b['email'] ?? '')) ?? fail('Akun tidak ditemukan.', 404);
+            $user = user_in_tenant((string)($b['email'] ?? '')) ?? fail('Akun tidak ditemukan.', 404);
             $pass = (string)($b['password'] ?? '');
             if (strlen($pass) < 6) {
                 fail('Password minimal 6 karakter.', 422);
@@ -141,13 +168,36 @@ function action_login(): void
     if ($user['status'] === 'Tidak Aktif') {
         fail('Akun Anda dinonaktifkan. Hubungi Admin.', 403);
     }
+    check_academy_active($user);
     throttle_clear($key);
     if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
         user_update($user['email'], ['password' => $pass]);
     }
     session_regenerate_id(true);
     $_SESSION['email'] = $user['email'];
-    ok(['user' => user_row_to_public($user), 'state' => state_for($user)]);
+    ok(session_payload($user));
+}
+
+/** Respons setelah login/muat ulang: akun, academy-nya, dan data sesuai peran. */
+function session_payload(array $user): array
+{
+    tenant($user['academy_id']);
+    if (is_super($user)) {
+        return ['user' => user_row_to_public($user), 'academy' => null, 'platform' => platform_state()];
+    }
+    return ['user' => user_row_to_public($user), 'academy' => academy_public(academy_find($user['academy_id'])), 'state' => state_for($user)];
+}
+
+/** Akun academy yang dinonaktifkan Super Admin tidak bisa dipakai. */
+function check_academy_active(array $user): void
+{
+    if (is_super($user)) {
+        return;
+    }
+    $a = academy_find($user['academy_id']);
+    if (!$a || $a['status'] !== 'Aktif') {
+        fail('Academy Anda sedang dinonaktifkan. Hubungi pengelola platform.', 403);
+    }
 }
 
 function action_register(): void
@@ -158,6 +208,10 @@ function action_register(): void
     $phone = clean_text($b['phone'] ?? '', 30);
     $pass = (string)($b['password'] ?? '');
     $role = (string)($b['role'] ?? 'Atlet');
+    $academy = academy_find((string)($b['academyId'] ?? ''));
+    if (!$academy || $academy['status'] !== 'Aktif') {
+        fail('Pilih academy tempat Anda berlatih.', 422);
+    }
 
     if ($name === '' || $phone === '') {
         fail('Nama dan nomor telepon wajib diisi.', 422);
@@ -175,7 +229,8 @@ function action_register(): void
         fail('Email sudah terdaftar.', 409);
     }
     $status = app_config()['register_status'] === 'Aktif' ? 'Aktif' : 'Pending';
-    user_insert(['email' => $email, 'name' => $name, 'phone' => $phone, 'role' => $role, 'status' => $status, 'belt' => $role === 'Atlet' ? 'Putih' : '-'], $pass);
+    user_insert(['email' => $email, 'name' => $name, 'phone' => $phone, 'role' => $role, 'status' => $status,
+                 'belt' => $role === 'Atlet' ? 'Putih' : '-', 'academyId' => $academy['id']], $pass);
     ok(['message' => 'Pendaftaran berhasil. Silakan login.']);
 }
 
@@ -234,7 +289,7 @@ function validate_profile_fields(array $b, bool $isAthlete): array
     }
     if (array_key_exists('contingentId', $b)) {
         $cid = (string)$b['contingentId'];
-        $out['contingentId'] = $cid !== '' && q('SELECT 1 FROM dojang WHERE id = ?', [$cid])->fetchColumn() ? $cid : '';
+        $out['contingentId'] = $cid !== '' && q('SELECT 1 FROM dojang WHERE id = ? AND academy_id = ?', [$cid, tenant()])->fetchColumn() ? $cid : '';
     }
     if ($isAthlete && array_key_exists('belt', $b)) {
         $out['belt'] = in_array($b['belt'], BELTS, true) ? $b['belt'] : 'Putih';
@@ -280,7 +335,7 @@ function action_save_profile(): void
         $_SESSION['email'] = $newEmail;
     }
     $fresh = user_find($_SESSION['email']);
-    ok(['user' => user_row_to_public($fresh), 'state' => state_for($fresh), 'message' => 'Profil berhasil diperbarui.']);
+    ok(session_payload($fresh) + ['message' => 'Profil berhasil diperbarui.']);
 }
 
 function action_save_member(): void
@@ -308,7 +363,7 @@ function action_save_member(): void
         }
         user_insert(['email' => $email] + $fields + ['belt' => $role === 'Atlet' ? 'Putih' : '-'], $pass);
     } else {
-        $existing = user_find($original) ?? fail('Member tidak ditemukan.', 404);
+        $existing = user_in_tenant($original) ?? fail('Member tidak ditemukan.', 404);
         if (strtolower($existing['email']) === strtolower($me['email']) && $fields['role'] !== 'Admin') {
             fail('Anda tidak dapat mengubah peran akun Anda sendiri.', 422);
         }
@@ -324,10 +379,10 @@ function action_delete_user(): void
     if ($email === strtolower($me['email'])) {
         fail('Anda tidak dapat menghapus akun sendiri.', 422);
     }
-    $user = user_find($email) ?? fail('Akun tidak ditemukan.', 404);
+    $user = user_in_tenant($email) ?? fail('Akun tidak ditemukan.', 404);
     user_delete($user['email']);
     $map = new stdClass();
-    foreach (q('SELECT * FROM coach_athletes')->fetchAll() as $r) {
+    foreach (q('SELECT * FROM coach_athletes WHERE academy_id = ?', [tenant()])->fetchAll() as $r) {
         $map->{$r['coach_email']}[] = $r['athlete_email'];
     }
     ok(['changes' => ['users' => users_all(), 'coach_athletes' => $map], 'message' => 'Akun berhasil dihapus.']);
@@ -337,7 +392,7 @@ function action_delete_user(): void
 
 function action_upload_proof(): void
 {
-    $me = require_login();
+    $me = require_academy_user();
     $cfg = app_config();
     $file = $_FILES['file'] ?? null;
     if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
@@ -364,16 +419,13 @@ function action_upload_proof(): void
 
 function action_view_proof(): void
 {
-    $me = require_login();
+    $me = require_academy_user();
     $path = (string)($_GET['path'] ?? '');
     if (!preg_match('#^uploads/(proof-[a-f0-9]{10}-[a-f0-9]{16}\.(jpg|png|webp|pdf))$#', $path, $m)) {
         fail('File tidak valid.', 400);
     }
-    $allowed = $me['role'] === 'Admin';
-    if (!$allowed) {
-        $owner = q('SELECT member_email FROM fees WHERE proof = ?', [$path])->fetchColumn();
-        $allowed = $owner !== false && can_view_member($me, (string)$owner);
-    }
+    $owner = q('SELECT member_email FROM fees WHERE proof = ? AND academy_id = ?', [$path, tenant()])->fetchColumn();
+    $allowed = $owner !== false && can_view_member($me, (string)$owner);
     $full = app_config()['upload_dir'] . '/' . $m[1];
     if (!$allowed || !is_file($full)) {
         fail('File tidak ditemukan.', 404);
@@ -406,7 +458,19 @@ function require_login(): array
         $_SESSION = [];
         fail('Akun Anda dinonaktifkan. Hubungi Admin.', 403);
     }
+    check_academy_active($user);
+    tenant($user['academy_id']);
     return $user;
+}
+
+/** Pengguna yang terikat academy (bukan Super Admin). */
+function require_academy_user(): array
+{
+    $me = require_login();
+    if (is_super($me) || tenant() === '') {
+        fail('Aksi ini hanya untuk pengguna academy.', 403);
+    }
+    return $me;
 }
 
 function require_role(string $role): array
