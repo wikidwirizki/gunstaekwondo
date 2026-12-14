@@ -10,12 +10,14 @@ const LANDING = {
   academySlug: "gunstaekwondo",
   // Nomor WhatsApp admin, format internasional tanpa + dan spasi. Contoh: "6281234567890".
   // Kosongkan ("") untuk menyembunyikan tombol WhatsApp.
-  whatsapp: "",
+  whatsapp: "6285811492290",
   whatsappMessage: "Halo Gun's Taekwondo Academy, saya ingin bertanya tentang kelas taekwondo.",
   // Username Instagram tanpa @. Kosongkan untuk menyembunyikan.
-  instagram: "",
+  instagram: "gunstaekwondo",
   // Alamat lengkap dojang (dipakai untuk teks & tautan Google Maps).
   address: "Tangerang Selatan, Banten",
+  // Tautan lokasi di Google Maps (tombol "Buka di Google Maps"). Kosongkan untuk mencari dari alamat.
+  mapsUrl: "https://share.google/RcwbkcZigYwIhsU09",
 };
 /* ------------------------------------------------------------------- */
 
@@ -47,7 +49,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $$("[data-ig-label]").forEach(el => { el.textContent = "@" + ig; });
   $$("[data-address]").forEach(el => { el.textContent = LANDING.address; });
   $$("[data-maps]").forEach(a => {
-    a.href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("Gun's Taekwondo Academy " + LANDING.address);
+    a.href = LANDING.mapsUrl || "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("Gun's Taekwondo Academy " + LANDING.address);
   });
 
   // Menu HP.
