@@ -72,9 +72,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 /* ---------- banner ---------- */
 .hero { position: relative; min-height: min(720px, 100vh); padding: 130px 0 80px; display: flex; align-items: center; overflow: hidden; color: #fff;
   background: radial-gradient(900px 600px at 78% 40%, #12306f 0%, transparent 65%), linear-gradient(180deg, var(--navy-2), var(--navy-3)); }
-.hero-photo { position: absolute; z-index: 1; right: max(0px, calc((100% - 1200px) / 2 - 40px)); bottom: 0; height: 84%; width: 50%; display: flex; justify-content: center; align-items: flex-end; }
-.hero-photo img { height: 100%; width: auto; max-width: none; object-fit: contain; filter: drop-shadow(0 30px 40px rgba(0, 0, 0, .45));
-  -webkit-mask-image: linear-gradient(0deg, transparent 0%, #000 10%); mask-image: linear-gradient(0deg, transparent 0%, #000 10%); }
+.hero-photo { position: absolute; z-index: 1; top: 0; right: 0; bottom: 0; width: 64%; }
+.hero-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 70% center;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 40%), linear-gradient(0deg, transparent 0%, #000 22%);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0%, #000 40%), linear-gradient(0deg, transparent 0%, #000 22%); mask-composite: intersect; }
+.hero-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8, 22, 51, .2), rgba(18, 48, 111, .25)); mix-blend-mode: multiply; pointer-events: none; }
 .hero-brush { position: absolute; z-index: 0; right: 6%; top: 16%; width: 44%; height: 74%; transform: skewX(-18deg) rotate(-6deg);
   background: repeating-linear-gradient(100deg, rgba(59, 130, 246, .5) 0 14px, rgba(29, 78, 216, .25) 14px 22px, transparent 22px 34px);
   -webkit-mask-image: radial-gradient(closest-side, #000 40%, transparent 100%); mask-image: radial-gradient(closest-side, #000 40%, transparent 100%); filter: blur(1px); }
@@ -218,9 +220,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   .brand b { font-size: 16px; }
   .nav-cta .btn { padding: 9px 14px; font-size: 12px; }
   .hero { min-height: 0; padding: 68px 0 56px; flex-direction: column; align-items: stretch; }
-  .hero-photo { position: relative; right: auto; width: 100%; height: 330px; margin-top: 16px; }
-  .hero-photo img { -webkit-mask-image: linear-gradient(0deg, transparent 0%, #000 30%); mask-image: linear-gradient(0deg, transparent 0%, #000 30%); }
-  .hero-brush { top: 0; height: 300px; width: 90%; right: -10%; }
+  .hero-photo { position: relative; width: 100%; height: 240px; margin-top: 8px; }
+  .hero-photo img { object-position: 75% center; -webkit-mask-image: linear-gradient(0deg, transparent 0%, #000 35%); mask-image: linear-gradient(0deg, transparent 0%, #000 35%); }
+  .hero-brush { display: none; }
   .hero-hangul { top: 140px; font-size: 64px; }
   .hero-copy { margin-top: -30px; }
   .hero h1 { font-size: clamp(48px, 15vw, 72px); }
