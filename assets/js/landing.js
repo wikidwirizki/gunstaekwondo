@@ -80,8 +80,20 @@ document.addEventListener("DOMContentLoaded", () => {
     const io = new IntersectionObserver(entries => entries.forEach(e => {
       if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
     }), { threshold: 0.12 });
-    $$(".values li, .program, .schedule, .features li, .steps li, .contact, .photo").forEach(el => { el.classList.add("reveal"); io.observe(el); });
+    $$(".perk, .pc, .about-copy, .about-photo, .about-why, .schedule, .app-card").forEach(el => { el.classList.add("reveal"); io.observe(el); });
   }
+
+  // Tandai menu sesuai bagian yang sedang dilihat.
+  const links = $$("#navLinks a[href^='#']");
+  const secs = links.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+  const spy = () => {
+    const y = window.scrollY + 120;
+    let cur = secs[0];
+    secs.forEach(s => { if (s.offsetTop <= y) cur = s; });
+    links.forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + cur.id));
+  };
+  window.addEventListener("scroll", spy, { passive: true });
+  spy();
 
   document.getElementById("year").textContent = new Date().getFullYear();
 

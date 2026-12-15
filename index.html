@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#1d4ed8">
+<meta name="theme-color" content="#081633">
 <title>Gun's Taekwondo Academy — Latihan Taekwondo di Tangerang Selatan</title>
 <meta name="description" content="Gun's Taekwondo Academy: kelas taekwondo untuk anak, remaja, dan dewasa. Latih disiplin, percaya diri, kebugaran, dan prestasi. Daftar sekarang lewat WhatsApp.">
 <meta property="og:title" content="Gun's Taekwondo Academy">
@@ -29,28 +29,29 @@
   Aplikasi anggota (login/dashboard) ada di app.html. Tombol Daftar membuka WhatsApp admin.
 
   FOTO: simpan foto di assets/img/ lalu ganti bagian yang ditandai "FOTO".
-  - Banner: foto atlet tanpa latar (PNG transparan) paling bagus, mis. assets/img/hero-atlet.png
-  - Tentang & Program: foto biasa (JPG), otomatis dipotong rapi.
+  - Banner  : assets/img/hero-banner.jpg (foto atlet, makin lebar makin tajam)
+  - Program : tambahkan <img src="assets/img/....jpg" alt=""> di dalam <div class="pc-img">
+  - Tentang : ganti logo di <div class="about-photo"> dengan foto atlet/pelatih
+  - Ajakan  : assets/img/cta.jpg (opsional, lihat bagian "Ajakan")
   =====================================================================
 -->
 
 <header class="nav" id="nav">
   <div class="wrap nav-inner">
     <a class="brand" href="#top" aria-label="Gun's Taekwondo Academy">
-      <img src="assets/img/logo-192.png" alt="" width="46" height="46">
+      <img src="assets/img/logo-192.png" alt="" width="44" height="44">
       <span><b>Gun's Taekwondo</b><small>Academy</small></span>
     </a>
     <nav class="nav-links" id="navLinks" aria-label="Navigasi">
-      <a href="#tentang">Tentang</a>
+      <a href="#top" class="active">Beranda</a>
       <a href="#program">Program</a>
+      <a href="#tentang">Tentang</a>
       <a href="#jadwal">Jadwal</a>
-      <a href="#aplikasi">Aplikasi</a>
       <a href="#kontak">Kontak</a>
-      <a class="nav-login-m" data-login href="app.html">Masuk</a>
+      <a data-login href="app.html">Masuk</a>
     </nav>
     <div class="nav-cta">
-      <a class="btn btn-line" data-login href="app.html">Masuk</a>
-      <a class="btn btn-primary" data-register href="#kontak">Daftar</a>
+      <a class="btn btn-primary" data-register href="#kontak">Daftar Sekarang</a>
       <button class="nav-toggle" id="navToggle" type="button" aria-label="Buka menu" aria-expanded="false"><span></span><span></span><span></span></button>
     </div>
   </div>
@@ -59,189 +60,205 @@
 <main id="top">
   <!-- ============ Banner ============ -->
   <section class="hero">
-    <div class="hero-word" aria-hidden="true">TAEKWONDO</div>
-    <div class="wrap hero-grid">
+    <!-- FOTO banner: ganti file assets/img/hero-banner.jpg (lebih tajam bila lebarnya 1600px atau lebih) -->
+    <div class="hero-photo"><img src="assets/img/hero-banner.jpg" alt="Atlet Gun's Taekwondo bersiap dengan pelindung tanding"></div>
+    <div class="hero-brush" aria-hidden="true"></div>
+    <div class="hero-hangul" aria-hidden="true">태권도</div>
+    <div class="wrap hero-inner">
       <div class="hero-copy">
-        <span class="kicker">Gun's Taekwondo Academy • Tangerang Selatan</span>
-        <h1>Tempa<br>mental <em>juara</em></h1>
-        <p class="lead">Latihan terarah dari sabuk putih hingga sabuk hitam untuk anak, remaja, dan dewasa. Bangun disiplin, percaya diri, dan prestasi bersama kami.</p>
+        <h1>Disiplin.<br>Fokus.<br><em>Prestasi.</em></h1>
+        <span class="rule"></span>
+        <!-- GANTI: kalimat pembuka -->
+        <p class="lead">Taekwondo membentuk tubuh yang kuat, pikiran yang tajam, dan semangat pantang menyerah. Untuk anak, remaja, dan dewasa.</p>
         <div class="hero-actions">
-          <a class="btn btn-primary btn-lg btn-slant" data-register href="#kontak">Daftar via WhatsApp</a>
-          <a class="btn btn-line btn-lg" href="#jadwal">Lihat Jadwal</a>
+          <a class="btn btn-primary btn-lg" data-register href="#kontak">Daftar via WhatsApp</a>
+          <a class="btn btn-ghost btn-lg" href="#jadwal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Lihat Jadwal</a>
         </div>
       </div>
     </div>
-    <!-- FOTO banner: ganti file assets/img/hero-banner.jpg (lebih tajam bila lebarnya 1600px atau lebih) -->
-    <div class="hero-photo"><img src="assets/img/hero-banner.jpg" alt="Atlet Gun's Taekwondo bersiap dengan pelindung tanding"></div>
-    <div class="belt" aria-hidden="true"></div>
   </section>
 
-  <!-- ============ Sorotan ============ -->
-  <section class="stats">
-    <div class="wrap stats-grid">
-      <!-- GANTI: boleh diganti angka asli, mis. tahun berdiri, jumlah atlet, medali -->
-      <div><b>4</b><span>Program kelas</span></div>
-      <div><b>5+</b><span>Usia mulai (tahun)</span></div>
-      <div><b>UKT</b><span>Kenaikan sabuk</span></div>
-      <div><b>24/7</b><span>Aplikasi anggota</span></div>
-    </div>
-  </section>
-
-  <!-- ============ Tentang ============ -->
-  <section class="section" id="tentang">
-    <div class="wrap split">
-      <div class="photo photo-tall">
-        <!-- FOTO: ganti baris di bawah dengan foto latihan / pelatih, mis. <img src="assets/img/tentang.jpg" alt="Latihan di dojang"> -->
-        <img class="photo-logo" src="assets/img/logo.webp" alt="Logo Gun's Taekwondo Academy">
-        <span class="photo-tag">Hormat • Disiplin • Pantang menyerah</span>
+  <!-- ============ Keunggulan ============ -->
+  <section class="perks">
+    <div class="wrap perks-grid">
+      <div class="perk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><path d="M12 8v6M7 11l5 1 5-1M9 21l3-7 3 7"/></svg>
+        <div><b>Percaya Diri</b><span>Berani tampil dan yakin pada kemampuan diri.</span></div>
       </div>
-      <div>
-        <span class="kicker">Tentang Kami</span>
-        <h2>Lebih dari sekadar bela diri</h2>
-        <!-- GANTI: ceritakan sejarah singkat academy di paragraf ini -->
-        <p class="muted">Di Gun's Taekwondo Academy, setiap latihan dirancang untuk membentuk karakter: hormat, tanggung jawab, dan semangat pantang menyerah. Atlet berlatih sesuai usia dan tingkat sabuk, dengan target yang jelas di setiap tahap.</p>
-        <ul class="values">
-          <li><i>01</i><div><b>Disiplin</b><span>Etika dojang, ketepatan waktu, dan konsistensi berlatih.</span></div></li>
-          <li><i>02</i><div><b>Percaya diri</b><span>Berani tampil, mengambil keputusan, dan menjaga diri.</span></div></li>
-          <li><i>03</i><div><b>Kebugaran</b><span>Kelenturan, kekuatan, kecepatan, dan stamina yang terukur.</span></div></li>
-          <li><i>04</i><div><b>Prestasi</b><span>Pembinaan atlet untuk berlaga di berbagai kejuaraan.</span></div></li>
-        </ul>
+      <div class="perk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+        <div><b>Bela Diri</b><span>Teknik praktis untuk menjaga diri dan orang terdekat.</span></div>
+      </div>
+      <div class="perk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>
+        <div><b>Bugar &amp; Kuat</b><span>Kelenturan, kekuatan, kecepatan, dan stamina.</span></div>
+      </div>
+      <div class="perk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+        <div><b>Fokus &amp; Disiplin</b><span>Konsentrasi dan etika yang terbawa ke sekolah dan kerja.</span></div>
       </div>
     </div>
   </section>
 
   <!-- ============ Program ============ -->
-  <section class="section section-alt" id="program">
+  <section class="programs-sec" id="program">
     <div class="wrap">
-      <div class="section-head">
-        <div><span class="kicker">Program Latihan</span><h2>Pilih kelasmu</h2></div>
-        <p class="muted">Semua kelas dibimbing pelatih dan disesuaikan dengan usia serta kemampuan peserta.</p>
+      <div class="sec-head center light">
+        <span class="kicker">Program Latihan</span>
+        <h2>Pilih Kelasmu</h2>
+        <span class="rule"></span>
       </div>
       <div class="programs">
-        <!-- GANTI: sesuaikan nama kelas, usia, dan keterangan. FOTO: tambahkan <img src="assets/img/...jpg" alt=""> sebagai baris pertama tiap kartu -->
-        <article class="program">
-          <span class="num">01</span>
-          <div class="program-body"><span class="tag">5–12 tahun</span><h3>Kelas Anak</h3>
-          <p>Dasar taekwondo lewat latihan yang seru: koordinasi, keseimbangan, fokus, dan sopan santun.</p></div>
+        <!-- GANTI: nama kelas, usia, keterangan. FOTO: isi <div class="pc-img"> dengan <img src="assets/img/....jpg" alt=""> (hapus <svg> di dalamnya) -->
+        <article class="pc">
+          <div class="pc-img"><svg class="pc-ph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="7" r="2.5"/><circle cx="16" cy="9" r="2"/><path d="M4 21v-4a4 4 0 0 1 8 0v4M13 21v-3a3 3 0 0 1 6 0v3"/></svg></div>
+          <span class="pc-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg></span>
+          <h3>Kelas Anak</h3><span class="pc-tag">5–12 tahun</span>
+          <p>Dasar taekwondo lewat latihan yang seru: koordinasi, keseimbangan, fokus, dan sopan santun.</p>
         </article>
-        <article class="program">
-          <span class="num">02</span>
-          <div class="program-body"><span class="tag">13 tahun ke atas</span><h3>Remaja &amp; Dewasa</h3>
-          <p>Teknik lengkap, kebugaran, dan bela diri praktis untuk semua tingkat pengalaman.</p></div>
+        <article class="pc">
+          <div class="pc-img"><svg class="pc-ph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><path d="M12 8v6M6 10l6 2 6-2M9 21l3-7 3 7"/></svg></div>
+          <span class="pc-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3"/><path d="M5 21a7 7 0 0 1 14 0"/></svg></span>
+          <h3>Remaja &amp; Dewasa</h3><span class="pc-tag">13 tahun ke atas</span>
+          <p>Teknik lengkap, kebugaran, dan bela diri praktis untuk semua tingkat pengalaman.</p>
         </article>
-        <article class="program program-hot">
-          <span class="num">03</span>
-          <div class="program-body"><span class="tag">Seleksi pelatih</span><h3>Kelas Prestasi</h3>
-          <p>Pembinaan intensif untuk atlet yang disiapkan mengikuti kejuaraan kyorugi maupun poomsae.</p></div>
+        <article class="pc">
+          <div class="pc-img"><svg class="pc-ph" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8"/></svg></div>
+          <span class="pc-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M8.5 3h7L13 9h-2zM12 11.5v5"/></svg></span>
+          <h3>Kelas Prestasi</h3><span class="pc-tag">Seleksi pelatih</span>
+          <p>Pembinaan intensif untuk atlet yang disiapkan mengikuti kejuaraan kyorugi maupun poomsae.</p>
         </article>
-        <article class="program">
-          <span class="num">04</span>
-          <div class="program-body"><span class="tag">Semua tingkat</span><h3>Persiapan UKT</h3>
-          <p>Bimbingan menuju Ujian Kenaikan Tingkat, dari sabuk putih hingga sabuk hitam.</p></div>
+        <article class="pc">
+          <div class="pc-img"><svg class="pc-ph" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10h20v4H2z"/><path d="M10 14l-3 7M14 14l3 7"/><rect x="9.5" y="9" width="5" height="6" rx="1"/></svg></div>
+          <span class="pc-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18v4H3zM10 14l-2 6M14 14l2 6"/></svg></span>
+          <h3>Persiapan UKT</h3><span class="pc-tag">Semua tingkat</span>
+          <p>Bimbingan menuju Ujian Kenaikan Tingkat, dari sabuk putih hingga sabuk hitam.</p>
         </article>
       </div>
+      <div class="center"><a class="btn btn-ghost" href="#jadwal">Lihat Jadwal Kelas</a></div>
     </div>
   </section>
 
-  <!-- ============ Jadwal ============ -->
-  <section class="section" id="jadwal">
-    <div class="wrap split">
-      <div>
-        <span class="kicker">Jadwal Latihan</span>
-        <h2>Latihan rutin setiap minggu</h2>
-        <p class="muted">Jadwal lengkap per kelas, termasuk latihan gabungan dan UKT, dapat dilihat anggota di aplikasi setelah login.</p>
-        <a class="btn btn-line" data-wa href="#kontak" target="_blank" rel="noopener">Tanya jadwal &amp; biaya</a>
+  <!-- ============ Tentang & alasan ============ -->
+  <section class="about" id="tentang">
+    <div class="wrap about-grid">
+      <div class="about-copy">
+        <span class="kicker">Tentang Kami</span>
+        <h2>Membentuk Juara</h2>
+        <!-- GANTI: ceritakan sejarah singkat academy -->
+        <p>Di Gun's Taekwondo Academy, kami lebih dari sekadar tempat latihan. Kami keluarga. Setiap latihan dirancang untuk membentuk hormat, tanggung jawab, dan semangat pantang menyerah.</p>
+        <ul class="checks">
+          <li>Dibimbing pelatih bersabuk hitam</li>
+          <li>Lingkungan latihan aman dan positif</li>
+          <li>Kelas untuk semua usia dan tingkat sabuk</li>
+          <li>Perkembangan atlet terpantau lewat aplikasi</li>
+        </ul>
+        <a class="btn btn-primary" data-wa href="#kontak" target="_blank" rel="noopener">Tanya Lebih Lanjut</a>
       </div>
-      <div class="schedule">
-        <!-- GANTI: isi jadwal latihan yang sebenarnya -->
-        <div class="schedule-row"><span class="day">Selasa</span><span class="cls">Kelas Anak</span><span class="time">16.00 – 17.30</span></div>
-        <div class="schedule-row"><span class="day">Kamis</span><span class="cls">Kelas Anak</span><span class="time">16.00 – 17.30</span></div>
-        <div class="schedule-row"><span class="day">Kamis</span><span class="cls">Remaja &amp; Dewasa</span><span class="time">19.00 – 20.30</span></div>
-        <div class="schedule-row"><span class="day">Sabtu</span><span class="cls">Semua Kelas</span><span class="time">07.00 – 09.00</span></div>
-        <div class="schedule-row"><span class="day">Minggu</span><span class="cls">Kelas Prestasi</span><span class="time">07.00 – 10.00</span></div>
-        <p class="schedule-note">Jadwal dapat berubah. Konfirmasi terlebih dahulu sebelum datang latihan percobaan.</p>
+      <div class="about-photo">
+        <!-- FOTO: ganti baris di bawah dengan foto atlet (PNG tanpa latar paling bagus), mis. <img class="about-img" src="assets/img/tentang.png" alt="Atlet Gun's Taekwondo"> -->
+        <img class="about-logo" src="assets/img/logo.webp" alt="Logo Gun's Taekwondo Academy">
       </div>
-    </div>
-  </section>
-
-  <!-- ============ Aplikasi anggota ============ -->
-  <section class="section section-alt" id="aplikasi">
-    <div class="wrap split">
-      <div>
-        <span class="kicker">Aplikasi Anggota</span>
-        <h2>Pantau latihan dari HP</h2>
-        <p class="muted">Atlet, orang tua, dan pelatih bisa memantau kegiatan langsung dari HP, tanpa perlu instal aplikasi.</p>
-        <div class="hero-actions">
-          <a class="btn btn-gold btn-lg" data-login href="app.html">Masuk ke Aplikasi</a>
+      <div class="about-why">
+        <span class="kicker">Kenapa Kami</span>
+        <h2>Latihan Terarah, Komunitas Solid</h2>
+        <span class="rule"></span>
+        <!-- GANTI: boleh diganti angka asli, mis. tahun berdiri, jumlah atlet, medali -->
+        <div class="why-grid">
+          <div><b>4</b><span>Program kelas</span></div>
+          <div><b>5+</b><span>Usia mulai (tahun)</span></div>
+          <div><b>UKT</b><span>Kenaikan sabuk rutin</span></div>
+          <div><b>24/7</b><span>Aplikasi anggota</span></div>
         </div>
       </div>
-      <ul class="features">
-        <li><b>Jadwal latihan</b><span>Latihan rutin, gabungan, UKT, dan pertandingan.</span></li>
-        <li><b>Kehadiran</b><span>Rekap hadir, izin, dan sakit setiap atlet.</span></li>
-        <li><b>Raport atlet</b><span>Penilaian 7 aspek dan grafik perkembangan.</span></li>
-        <li><b>Iuran online</b><span>Lihat tagihan dan kirim bukti pembayaran.</span></li>
-        <li><b>Turnamen</b><span>Daftar kejuaraan dan hasil pertandingan.</span></li>
-        <li><b>Profil atlet</b><span>Sabuk, dojang, tinggi, dan berat badan.</span></li>
-      </ul>
     </div>
   </section>
 
-  <!-- ============ Cara bergabung ============ -->
-  <section class="section" id="gabung">
-    <div class="wrap">
-      <div class="section-head">
-        <div><span class="kicker">Cara Bergabung</span><h2>Tiga langkah mulai berlatih</h2></div>
-      </div>
-      <ol class="steps">
-        <li><span>01</span><h3>Hubungi via WhatsApp</h3><p>Klik tombol Daftar, kirim nama, usia, dan kelas yang diminati (orang tua bisa mendaftarkan anaknya).</p></li>
-        <li><span>02</span><h3>Akun dibuatkan admin</h3><p>Admin mencatat data Anda dan memberikan email &amp; password untuk masuk ke aplikasi anggota.</p></li>
-        <li><span>03</span><h3>Masuk &amp; mulai latihan</h3><p>Datang ke dojang sesuai jadwal, lalu klik Masuk untuk memantau jadwal, iuran, dan raport.</p></li>
-      </ol>
-    </div>
-  </section>
-
-  <!-- ============ Kontak ============ -->
-  <section class="section section-alt" id="kontak">
-    <div class="wrap split">
+  <!-- ============ Jadwal & aplikasi ============ -->
+  <section class="sched-sec" id="jadwal">
+    <div class="wrap sched-grid">
       <div>
-        <span class="kicker">Lokasi &amp; Kontak</span>
-        <h2>Kunjungi dojang kami</h2>
-        <p class="muted">Silakan hubungi kami untuk informasi kelas, biaya, atau latihan percobaan.</p>
+        <span class="kicker">Jadwal Latihan</span>
+        <h2>Latihan Rutin Setiap Minggu</h2>
+        <div class="schedule">
+          <!-- GANTI: isi jadwal latihan yang sebenarnya -->
+          <div class="schedule-row"><span class="day">Selasa</span><span class="cls">Kelas Anak</span><span class="time">16.00 – 17.30</span></div>
+          <div class="schedule-row"><span class="day">Kamis</span><span class="cls">Kelas Anak</span><span class="time">16.00 – 17.30</span></div>
+          <div class="schedule-row"><span class="day">Kamis</span><span class="cls">Remaja &amp; Dewasa</span><span class="time">19.00 – 20.30</span></div>
+          <div class="schedule-row"><span class="day">Sabtu</span><span class="cls">Semua Kelas</span><span class="time">07.00 – 09.00</span></div>
+          <div class="schedule-row"><span class="day">Minggu</span><span class="cls">Kelas Prestasi</span><span class="time">07.00 – 10.00</span></div>
+        </div>
+        <p class="note">Jadwal dapat berubah. Konfirmasi lewat WhatsApp sebelum datang latihan percobaan.</p>
       </div>
-      <div class="contact-cards">
-        <a class="contact" data-maps href="#" target="_blank" rel="noopener">
-          <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span>
-          <div><b>Alamat</b><span data-address>Tangerang Selatan, Banten</span><small>Buka di Google Maps →</small></div>
-        </a>
-        <a class="contact" data-wa href="#" target="_blank" rel="noopener">
-          <span class="ico"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></span>
-          <div><b>WhatsApp</b><span data-wa-label>Hubungi admin</span><small>Kirim pesan →</small></div>
-        </a>
-        <a class="contact" data-ig href="#" target="_blank" rel="noopener">
-          <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1"/></svg></span>
-          <div><b>Instagram</b><span data-ig-label>@gunstaekwondo</span><small>Lihat kegiatan kami →</small></div>
-        </a>
+      <div class="app-card">
+        <span class="kicker">Aplikasi Anggota</span>
+        <h3>Pantau Latihan dari HP</h3>
+        <p>Atlet, orang tua, dan pelatih memantau kegiatan langsung dari HP, tanpa instal aplikasi. Akun dibuatkan admin setelah mendaftar.</p>
+        <ul>
+          <li>Jadwal latihan &amp; UKT</li>
+          <li>Rekap kehadiran</li>
+          <li>Raport &amp; grafik perkembangan</li>
+          <li>Tagihan &amp; bukti iuran</li>
+          <li>Turnamen &amp; hasil tanding</li>
+        </ul>
+        <a class="btn btn-white" data-login href="app.html">Masuk ke Aplikasi</a>
       </div>
     </div>
   </section>
 
   <!-- ============ Ajakan ============ -->
+  <!-- FOTO (opsional): simpan foto sabuk/atlet sebagai assets/img/cta.jpg lalu tambahkan class "has-photo" pada <section class="cta"> -->
   <section class="cta">
-    <div class="cta-word" aria-hidden="true">KIHAP!</div>
     <div class="wrap cta-inner">
-      <div><h2>Siap memulai perjalanan sabukmu?</h2><p>Daftar lewat WhatsApp hari ini. Admin akan membantu memilih kelas dan membuatkan akun aplikasi.</p></div>
-      <div class="hero-actions"><a class="btn btn-white btn-lg" data-register href="#kontak">Daftar Sekarang</a><a class="btn btn-line btn-lg" data-login href="app.html">Masuk</a></div>
+      <h2>Siap Memulai Perjalanan Sabukmu?</h2>
+      <p>Daftar lewat WhatsApp hari ini. Admin akan membantu memilih kelas dan membuatkan akun aplikasi.</p>
+      <a class="btn btn-primary btn-lg" data-register href="#kontak">Daftar Sekarang</a>
     </div>
   </section>
 </main>
 
-<footer class="footer">
-  <div class="belt" aria-hidden="true"></div>
-  <div class="wrap footer-inner">
-    <div class="brand"><img src="assets/img/logo-192.png" alt="" width="42" height="42"><span><b>Gun's Taekwondo</b><small>Academy</small></span></div>
-    <p>© <span id="year">2026</span> Gun's Taekwondo Academy. Semua hak dilindungi.</p>
-    <div class="footer-links"><a data-login href="app.html">Masuk</a><a data-register href="#kontak">Daftar</a><a href="#kontak">Kontak</a></div>
+<footer class="footer" id="kontak">
+  <div class="wrap footer-grid">
+    <div>
+      <div class="brand"><img src="assets/img/logo-192.png" alt="" width="44" height="44"><span><b>Gun's Taekwondo</b><small>Academy</small></span></div>
+      <p class="f-about">Membina karakter, kebugaran, dan prestasi lewat latihan taekwondo yang terarah.</p>
+      <div class="socials">
+        <a data-ig href="#" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1"/></svg></a>
+        <a data-wa href="#" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></a>
+        <a data-maps href="#" target="_blank" rel="noopener" aria-label="Google Maps"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></a>
+      </div>
+    </div>
+    <div>
+      <h4>Menu</h4>
+      <ul class="f-links">
+        <li><a href="#top">Beranda</a></li>
+        <li><a href="#program">Program</a></li>
+        <li><a href="#tentang">Tentang</a></li>
+        <li><a href="#jadwal">Jadwal</a></li>
+        <li><a data-login href="app.html">Masuk Aplikasi</a></li>
+        <li><a data-register href="#kontak">Daftar</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Jadwal Latihan</h4>
+      <!-- GANTI: ringkasan jadwal -->
+      <dl class="f-sched">
+        <div><dt>Selasa &amp; Kamis</dt><dd>16.00 – 20.30</dd></div>
+        <div><dt>Sabtu</dt><dd>07.00 – 09.00</dd></div>
+        <div><dt>Minggu</dt><dd>07.00 – 10.00</dd></div>
+      </dl>
+    </div>
+    <div>
+      <h4>Kontak</h4>
+      <ul class="f-contact">
+        <li><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><a data-maps href="#" target="_blank" rel="noopener"><span data-address>Tangerang Selatan, Banten</span></a></li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg><a data-wa href="#" target="_blank" rel="noopener"><span data-wa-label>Hubungi admin</span></a></li>
+        <li><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1"/></svg><a data-ig href="#" target="_blank" rel="noopener"><span data-ig-label>@gunstaekwondo</span></a></li>
+      </ul>
+    </div>
   </div>
+  <div class="f-bottom">© <span id="year">2026</span> Gun's Taekwondo Academy. Semua hak dilindungi.</div>
 </footer>
 
 </body>
