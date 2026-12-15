@@ -161,6 +161,23 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .app-card li { position: relative; padding-left: 26px; font-weight: 600; font-size: 14.5px; }
 .app-card li::before { content: ""; position: absolute; left: 0; top: 7px; width: 12px; height: 7px; border-left: 2.5px solid var(--gold); border-bottom: 2.5px solid var(--gold); transform: rotate(-45deg); }
 
+/* ---------- galeri ---------- */
+.gallery-sec { padding: 100px 0; background: var(--bg-2); }
+.gallery-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 36px; }
+.gallery-head p { color: var(--muted); margin-top: 10px; }
+.gallery { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 200px; gap: 14px; }
+.g-item { position: relative; overflow: hidden; border-radius: 12px; background: var(--navy-2); }
+.g-item:first-child { grid-column: span 2; grid-row: span 2; }
+.g-item img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s, opacity .3s; }
+.g-item:hover img { transform: scale(1.06); opacity: .85; }
+.g-more { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; color: #fff; text-align: center; background: linear-gradient(145deg, var(--primary), var(--navy)); }
+.g-more svg { width: 36px; height: 36px; margin-bottom: 4px; }
+.g-more b { font-family: var(--head); font-size: 20px; text-transform: uppercase; letter-spacing: .02em; }
+.g-more span { font-size: 13px; opacity: .8; }
+/* postingan Instagram asli (embed) */
+.gallery-ig { grid-template-columns: repeat(auto-fill, minmax(326px, 1fr)); grid-auto-rows: auto; align-items: start; }
+.gallery-ig .instagram-media { margin: 0 !important; min-width: 0 !important; width: 100% !important; max-width: none !important; border-radius: 12px !important; }
+
 /* ---------- ajakan ---------- */
 .cta { position: relative; padding: 90px 0; color: #fff; text-align: center; overflow: hidden;
   background: radial-gradient(600px 300px at 85% 50%, rgba(59, 130, 246, .35), transparent 70%), linear-gradient(120deg, var(--navy-3), var(--navy) 60%, var(--primary-2)); }
@@ -204,6 +221,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   .about-grid { grid-template-columns: 1fr 1fr; }
   .about-photo { grid-row: span 2; order: 2; }
   .footer-grid { grid-template-columns: 1fr 1fr; }
+  .gallery { grid-template-columns: repeat(3, 1fr); }
+  .g-item:first-child { grid-column: span 2; grid-row: span 1; }
 }
 @media (max-width: 900px) {
   .nav-links { position: absolute; top: 76px; left: 0; right: 0; flex-direction: column; gap: 0; margin: 0; padding: 8px 24px 20px; background: var(--navy-3); border-top: 1px solid rgba(255, 255, 255, .08); display: none; }
@@ -233,7 +252,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   .perk + .perk { border-left: 0; border-top: 1px solid var(--line); }
   .perk { padding: 20px; }
   .programs-sec { padding: 70px 0; }
-  .about, .sched-sec { padding: 72px 0; }
+  .about, .sched-sec, .gallery-sec { padding: 72px 0; }
+  .gallery-head { flex-direction: column; align-items: flex-start; }
+  .gallery { grid-template-columns: 1fr 1fr; grid-auto-rows: 150px; gap: 10px; }
+  .g-item:first-child { grid-column: span 2; grid-row: span 1; }
   .about-grid { grid-template-columns: 1fr; gap: 32px; }
   .about-photo { grid-row: auto; order: 0; min-height: 300px; }
   .schedule-row { grid-template-columns: 1fr auto; gap: 2px 12px; padding: 14px 16px; }

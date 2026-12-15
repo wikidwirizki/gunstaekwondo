@@ -20,6 +20,11 @@ const LANDING = {
   address: "Tangerang Selatan, Banten",
   // Tautan lokasi di Google Maps (tombol "Buka di Google Maps"). Kosongkan untuk mencari dari alamat.
   mapsUrl: "https://share.google/RcwbkcZigYwIhsU09",
+  // GALERI: tautan postingan Instagram yang ingin ditampilkan (buka postingan → ⋯ → Salin tautan).
+  // Contoh: "https://www.instagram.com/p/AbC123xyz/". Disarankan 3 atau 6 postingan.
+  // Kosongkan [] untuk menampilkan foto kelas saja.
+  instagramPosts: [
+  ],
 };
 /* ------------------------------------------------------------------- */
 
@@ -61,6 +66,36 @@ document.addEventListener("DOMContentLoaded", () => {
     a.href = LANDING.mapsUrl || "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("Gun's Taekwondo Academy " + LANDING.address);
   });
 
+  // Galeri: tampilkan postingan Instagram resmi (embed) bila tautannya diisi.
+  const posts = (LANDING.instagramPosts || []).map(u => String(u).trim())
+    .filter(u => /^https:\/\/(www\.)?instagram\.com\/(p|reel|tv)\/[\w-]+/.test(u))
+    .map(u => u.split("?")[0].replace(/\/?$/, "/"));
+  const gallery = document.getElementById("igGallery");
+  if (gallery && posts.length) {
+    gallery.classList.add("gallery-ig");
+    gallery.replaceChildren(...posts.map(u => {
+      const q = document.createElement("blockquote");
+      q.className = "instagram-media";
+      q.dataset.instgrmPermalink = u + "?utm_source=ig_embed";
+      q.dataset.instgrmVersion = "14";
+      const a = document.createElement("a");
+      a.href = u; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Lihat postingan ini di Instagram";
+      q.append(a);
+      return q;
+    }));
+    // Skrip embed Instagram baru dimuat saat galeri hampir terlihat (halaman tetap cepat).
+    const load = () => {
+      if (document.getElementById("igEmbedJs")) return;
+      const sc = document.createElement("script");
+      sc.id = "igEmbedJs"; sc.async = true; sc.src = "https://www.instagram.com/embed.js";
+      document.body.append(sc);
+    };
+    if ("IntersectionObserver" in window) {
+      const gio = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { load(); gio.disconnect(); } }, { rootMargin: "600px" });
+      gio.observe(gallery);
+    } else load();
+  }
+
   // Menu HP.
   const nav = document.getElementById("nav");
   const toggle = document.getElementById("navToggle");
@@ -80,7 +115,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const io = new IntersectionObserver(entries => entries.forEach(e => {
       if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
     }), { threshold: 0.12 });
-    $$(".perk, .pc, .about-copy, .about-photo, .about-why, .schedule, .app-card").forEach(el => { el.classList.add("reveal"); io.observe(el); });
+    $$(".perk, .pc, .about-copy, .about-photo, .about-why, .schedule, .app-card, .g-item").forEach(el => { el.classList.add("reveal"); io.observe(el); });
   }
 
   // Tandai menu sesuai bagian yang sedang dilihat.
