@@ -92,11 +92,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 /* ---------- bar keunggulan ---------- */
 .perks { position: relative; z-index: 3; background: linear-gradient(180deg, var(--navy-3) 50%, var(--navy-2) 50%); }
 .perks-grid { display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border-radius: 12px; box-shadow: 0 24px 60px rgba(8, 22, 51, .16); }
-.perk { display: flex; gap: 16px; align-items: flex-start; padding: 28px 26px; }
+.perk { display: flex; gap: 16px; align-items: center; padding: 26px 24px; }
 .perk + .perk { border-left: 1px solid var(--line); }
-.perk svg { flex: none; width: 42px; height: 42px; color: var(--primary); stroke-width: 1.7; }
-.perk b { display: block; font-family: var(--head); font-size: 17px; text-transform: uppercase; letter-spacing: .02em; margin-bottom: 4px; }
-.perk span { font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.perk-ico { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: linear-gradient(145deg, var(--primary-l), var(--primary-2)); color: #fff; box-shadow: 0 8px 18px rgba(29, 78, 216, .28); }
+.perk-ico svg { width: 26px; height: 26px; stroke-width: 2; }
+.perk b { display: block; font-family: var(--head); font-size: 17px; text-transform: uppercase; letter-spacing: .02em; margin-bottom: 3px; }
+.perk div span { display: block; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
 
 /* ---------- program ---------- */
 .programs-sec { position: relative; padding: 90px 0; color: #fff;
