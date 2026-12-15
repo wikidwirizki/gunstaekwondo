@@ -108,8 +108,12 @@ const App = {
 
   /** Academy dari tautan ?a=kode (untuk tampilan login/daftar). */
   linkedAcademy() {
-    const slug = lc(new URLSearchParams(location.search).get("a"));
-    return slug ? (Store.info?.academies || []).find(a => a.slug === slug) || null : null;
+    const list = Store.info?.academies || [];
+    const find = s => (s ? list.find(a => a.slug === lc(s)) : null) || null;
+    let last = null;
+    try { last = localStorage.getItem("gt_last_academy"); } catch { /* storage diblokir */ }
+    // Urutan: kode di tautan → academy terakhir yang login di perangkat ini → satu-satunya academy aktif.
+    return find(new URLSearchParams(location.search).get("a")) || find(last) || (list.length === 1 ? list[0] : null);
   },
 
   /** Nama & logo di layar login: academy dari tautan, atau identitas platform. */
@@ -315,6 +319,7 @@ const App = {
   shellBrand() {
     const app = Store.info?.app || {};
     const a = Store.academy;
+    if (a?.slug) { try { localStorage.setItem("gt_last_academy", a.slug); } catch { /* abaikan */ } }
     const name = a ? a.name : app.name || "Sistem Manajemen Dojang";
     const sub = a ? (a.city || app.name || "") : "Panel Super Admin";
     const logo = a ? a.logo : app.logo;
